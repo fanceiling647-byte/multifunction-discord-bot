@@ -126,12 +126,13 @@ const commands = [
         }
       }
       const rows = buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [];
+      await i.deferReply({ flags: EPHEMERAL });
       await channel.send({
         components: [createContainer(text || " ", rows)],
         flags: COMPONENTS_V2,
         allowedMentions: { parse: [] }
       });
-      await replyV2(i, "Embed-style Components V2 message sent to " + channel + ".");
+      await editReplyV2(i, "Embed-style Components V2 message sent to " + channel + ".");
     }
   },
   {
@@ -148,12 +149,13 @@ const commands = [
       if (role.managed || role.position >= i.guild.members.me.roles.highest.position) throw new Error("I cannot manage that role. Move my bot role above it.");
       const text = makeCardText(txt(i, "title") || "Role Selection", txt(i, "description") || "Click below to " + action + " **" + role.name + "**.");
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("role:" + action + ":" + role.id).setLabel(txt(i, "label")).setStyle(ButtonStyle.Primary));
+      await i.deferReply({ flags: EPHEMERAL });
       await channel.send({
         components: [createContainer(text, [row])],
         flags: COMPONENTS_V2,
         allowedMentions: { parse: [] }
       });
-      await replyV2(i, "Role button posted in " + channel + ".");
+      await editReplyV2(i, "Role button posted in " + channel + ".");
     }
   },
   {
@@ -169,12 +171,13 @@ const commands = [
       if (token.length > 85) throw new Error("Shorten the response; it is too long for a button.");
       const text = makeCardText(txt(i, "title") || "More Information", txt(i, "description") || "Click below for more information.");
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("reply:" + token).setLabel(txt(i, "label")).setStyle(ButtonStyle.Secondary));
+      await i.deferReply({ flags: EPHEMERAL });
       await channel.send({
         components: [createContainer(text, [row])],
         flags: COMPONENTS_V2,
         allowedMentions: { parse: [] }
       });
-      await replyV2(i, "Reply button posted in " + channel + ".");
+      await editReplyV2(i, "Reply button posted in " + channel + ".");
     }
   }
 ];
@@ -236,6 +239,7 @@ async function handleButton(i) {
       return true;
     }
 
+    await i.deferReply({ flags: EPHEMERAL });
     const remove = action === "remove" || (action === "toggle" && has);
     if (remove) await member.roles.remove(role);
     else await member.roles.add(role);
