@@ -4,7 +4,7 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const { handleButton } = require("./commands/management");
-const { handleTicketInteraction } = require("./lib/tickets");
+const { handleTicketInteraction, repairTicketCategories } = require("./lib/tickets");
 const { replyV2 } = require("./lib/components-v2");
 
 const {
@@ -99,7 +99,7 @@ async function registerSlashCommands() {
 }
 
 // Bot ready.
-client.once(Events.ClientReady, readyClient => {
+client.once(Events.ClientReady, async readyClient => {
   console.log(`✅ Logged in as ${readyClient.user.tag}`);
   console.log(`📡 Connected to ${readyClient.guilds.cache.size} server(s)`);
   console.log(`🧩 Loaded ${client.commands.size} slash command(s)`);
@@ -115,6 +115,12 @@ client.once(Events.ClientReady, readyClient => {
   });
 
   console.log("👀 Presence set to Watching Westhaven RP");
+
+  try {
+    await repairTicketCategories(readyClient);
+  } catch (error) {
+    console.error("[TICKETS] Startup category repair failed:", error);
+  }
 });
 
 // Keep interaction handling idempotent. If the same event is accidentally
