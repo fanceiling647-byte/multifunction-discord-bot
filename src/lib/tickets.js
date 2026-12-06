@@ -311,7 +311,7 @@ async function createTicket(interaction, type) {
   try {
     // Set the parent again explicitly and verify the returned channel.
     await channel.setParent(category.id, { lockPermissions: false });
-    const verifiedChannel = await guild.channels.fetch(channel.id);
+    const verifiedChannel = await guild.channels.fetch(channel.id, { force: true });
     if (!verifiedChannel || verifiedChannel.parentId !== category.id) {
       throw new Error(
         "Ticket channel was created, but Discord did not place it under category " +
