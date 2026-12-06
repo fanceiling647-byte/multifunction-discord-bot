@@ -4,7 +4,7 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const { handleButton } = require("./commands/management");
-const { handleTicketInteraction, repairTicketCategories } = require("./lib/tickets");
+const { handleTicketInteraction, repairTicketCategories, ensureTicketPanel } = require("./lib/tickets");
 const { replyV2 } = require("./lib/components-v2");
 
 const {
@@ -120,6 +120,12 @@ client.once(Events.ClientReady, async readyClient => {
     await repairTicketCategories(readyClient);
   } catch (error) {
     console.error("[TICKETS] Startup category repair failed:", error);
+  }
+
+  try {
+    await ensureTicketPanel(readyClient);
+  } catch (error) {
+    console.error("[TICKETS] Startup panel setup failed:", error);
   }
 });
 
