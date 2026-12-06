@@ -4,6 +4,7 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const { handleButton } = require("./commands/management");
+const { handleTicketInteraction } = require("./lib/tickets");
 
 const {
   Client,
@@ -120,6 +121,23 @@ client.on(Events.InteractionCreate, async interaction => {
   console.log(
   `[INTERACTION RECEIVED] Type: ${interaction.type} | Name: ${interaction.commandName || interaction.customId || "Unknown"} | User: ${interaction.user?.tag}`
 );
+  try {
+    const handledByTickets = await handleTicketInteraction(interaction);
+    if (handledByTickets) return;
+  } catch (error) {
+    console.error("[TICKETS] Interaction failed:", error);
+    const response = {
+      content: "The ticket action could not be completed. Check the bot permissions, Ticket Staff role, and ticket configuration.",
+      ephemeral: true
+    };
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(response).catch(() => {});
+    } else {
+      await interaction.reply(response).catch(() => {});
+    }
+    return;
+  }
+
   if (interaction.isButton()) {
     try {
       await handleButton(interaction);
