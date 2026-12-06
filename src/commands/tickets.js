@@ -3,7 +3,7 @@ const {
   ChannelType,
   PermissionFlagsBits
 } = require("discord.js");
-const {buildTicketPanelPayload} = require("../lib/tickets");
+const {buildTicketPanelPayload,ticketMessage} = require("../lib/tickets");
 
 module.exports = [
   {
@@ -26,10 +26,10 @@ module.exports = [
       }
 
       await channel.send(buildTicketPanelPayload());
-      await interaction.reply({
-        content:"The Online Support ticket panel has been posted in " + channel + ".",
-        ephemeral:true
-      });
+      await interaction.reply(ticketMessage(
+        "The Online Support ticket panel has been posted in " + channel + ".",
+        true
+      ));
     }
   }
 ];
