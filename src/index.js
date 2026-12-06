@@ -4,7 +4,8 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const { handleButton } = require("./commands/management");
-const { handleTicketInteraction, ticketMessage } = require("./lib/tickets");
+const { handleTicketInteraction } = require("./lib/tickets");
+const { replyV2 } = require("./lib/components-v2");
 
 const {
   Client,
@@ -116,30 +117,37 @@ client.once(Events.ClientReady, readyClient => {
   console.log("👀 Presence set to Watching Westhaven RP");
 });
 
+// Keep interaction handling idempotent. If the same event is accidentally
+// delivered twice to this process, only the first delivery is allowed to act.
+const processedInteractionIds = new Set();
+const MAX_PROCESSED_INTERACTIONS = 5000;
+
 // Handle interactions.
 client.on(Events.InteractionCreate, async interaction => {
+  if (processedInteractionIds.has(interaction.id)) return;
+  processedInteractionIds.add(interaction.id);
+
+  if (processedInteractionIds.size > MAX_PROCESSED_INTERACTIONS) {
+    const oldestId = processedInteractionIds.values().next().value;
+    processedInteractionIds.delete(oldestId);
+  }
+
   console.log(
-  `[INTERACTION RECEIVED] Type: ${interaction.type} | Name: ${interaction.commandName || interaction.customId || "Unknown"} | User: ${interaction.user?.tag}`
-);
+    "[INTERACTION RECEIVED] ID: " + interaction.id +
+    " | Type: " + interaction.type +
+    " | Name: " + (interaction.commandName || interaction.customId || "Unknown") +
+    " | User: " + (interaction.user?.tag || "Unknown")
+  );
+
   try {
     const handledByTickets = await handleTicketInteraction(interaction);
     if (handledByTickets) return;
   } catch (error) {
     console.error("[TICKETS] Interaction failed:", error);
-    const response = ticketMessage(
-      "The ticket action could not be completed. Check the bot permissions, Ticket Staff role, and ticket configuration.",
-      true
-    );
-    if (interaction.deferred) {
-      await interaction.editReply({
-        components: response.components,
-        allowedMentions: response.allowedMentions
-      }).catch(() => {});
-    } else if (interaction.replied) {
-      await interaction.followUp(response).catch(() => {});
-    } else {
-      await interaction.reply(response).catch(() => {});
-    }
+    await replyV2(
+      interaction,
+      "The ticket action could not be completed. Check the bot permissions, Ticket Staff role, and ticket category configuration."
+    ).catch(replyError => console.error("[TICKETS] Could not send error response:", replyError));
     return;
   }
 
@@ -148,52 +156,33 @@ client.on(Events.InteractionCreate, async interaction => {
       await handleButton(interaction);
     } catch (error) {
       console.error("[BUTTON] Interaction failed:", error);
-
-      const response = {
-        content: "That button could not be processed. Check the bot permissions and configuration.",
-        ephemeral: true
-      };
-
-      if (interaction.deferred || interaction.replied) {
-        await interaction.followUp(response).catch(() => {});
-      } else {
-        await interaction.reply(response).catch(() => {});
-      }
+      await replyV2(
+        interaction,
+        "That button could not be processed. Check the bot permissions and configuration."
+      ).catch(replyError => console.error("[BUTTON] Could not send error response:", replyError));
     }
-
     return;
   }
 
   if (!interaction.isChatInputCommand()) return;
 
   const command = client.commands.get(interaction.commandName);
-
   if (!command) {
-    await interaction.reply({
-      content: "That command is not available.",
-      ephemeral: true
-    }).catch(() => {});
-
+    await replyV2(interaction, "That command is not available.");
     return;
   }
 
   try {
     await command.execute(interaction);
   } catch (error) {
-    console.error(`[COMMAND] /${interaction.commandName} failed:`, error);
+    console.error("[COMMAND] /" + interaction.commandName + " failed:", error);
 
-    const response = interaction.commandName === "ticketpanel"
-      ? ticketMessage("Something went wrong while posting the ticket panel. Check the bot permissions and ticket configuration.", true)
-      : {
-          content: "Something went wrong while running that command. The error has been logged.",
-          ephemeral: true
-        };
-
-    if (interaction.replied || interaction.deferred) {
-      await interaction.followUp(response).catch(() => {});
-    } else {
-      await interaction.reply(response).catch(() => {});
-    }
+    // Do not send a second message if the command already replied. If it
+    // deferred, replyV2 edits that one acknowledgement rather than follow-up.
+    await replyV2(
+      interaction,
+      "Something went wrong while running that command. The error has been logged."
+    ).catch(replyError => console.error("[COMMAND] Could not send error response:", replyError));
   }
 });
 
