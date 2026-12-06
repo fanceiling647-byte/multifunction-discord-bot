@@ -117,6 +117,9 @@ client.once(Events.ClientReady, readyClient => {
 
 // Handle interactions.
 client.on(Events.InteractionCreate, async interaction => {
+  console.log(
+  `[INTERACTION RECEIVED] Type: ${interaction.type} | Name: ${interaction.commandName || interaction.customId || "Unknown"} | User: ${interaction.user?.tag}`
+);
   if (interaction.isButton()) {
     try {
       await handleButton(interaction);
