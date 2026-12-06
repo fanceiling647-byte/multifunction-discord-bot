@@ -294,7 +294,7 @@ async function createTicket(interaction, type) {
     name:name.slice(0, 90), type:ChannelType.GuildText, topic:writeMeta(meta),
     permissionOverwrites:overwrites
   };
-  const categoryId = process.env.TICKET_CATEGORY_ID || DEFAULT_CATEGORY_ID;
+  const categoryId = DEFAULT_CATEGORY_ID;
   const category = await guild.channels.fetch(categoryId).catch(() => null);
   if (!category || category.type !== ChannelType.GuildCategory) {
     throw new Error("The configured ticket category is unavailable or is not a category: " + categoryId);
@@ -557,9 +557,22 @@ async function closeTicket(interaction) {
       const tools = new ButtonBuilder().setCustomId("ticket:tools").setLabel("Ticket Tools")
         .setEmoji({id:"1574877092561289360",name:"nf_paper"})
         .setStyle(ButtonStyle.Secondary).setDisabled(true);
-      await original.edit({
-        components:[original.components[0],new ActionRowBuilder().addComponents(close,tools)]
-      }).catch(() => {});
+      const closedContainer = new ContainerBuilder();
+      const existingText = original.components[0]?.components || [];
+      for (const component of existingText) {
+        if (component.type === 10 && typeof component.content === "string") {
+          closedContainer.addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(component.content)
+          );
+        }
+      }
+      if (existingText.length === 0) {
+        closedContainer.addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("This ticket has been closed.")
+        );
+      }
+      closedContainer.addActionRowComponents(new ActionRowBuilder().addComponents(close,tools));
+      await original.edit({components:[closedContainer]}).catch(() => {});
     }
   }
 
