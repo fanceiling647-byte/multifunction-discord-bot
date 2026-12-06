@@ -176,7 +176,7 @@ async function resolveRobloxIdentity(value) {
   } catch { return fallback; }
 }
 
-function ticketDetails(type, interaction, answers, robloxProfile) {
+function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelId) {
   const identity = type.fields.find(field => field.id === "reported_identity" || field.id === "your_identity");
   const lines = [
     "### <:nf_paper:1574877092561289360> " + type.title + ": " + interaction.user.username,
@@ -199,7 +199,7 @@ function ticketDetails(type, interaction, answers, robloxProfile) {
   lines.push("");
   lines.push(":nf_bell: **Support team** <@&" + STAFF_ROLE() + "> (" + STAFF_ROLE() + ")");
   lines.push(":nf_user: **Opened by** <@" + interaction.user.id + "> (" + interaction.user.id + ")");
-  lines.push(":nf_text_bubble: **Channel** <#" + interaction.channelId + "> (" + interaction.channelId + ")");
+  lines.push(":nf_text_bubble: **Channel** <#" + ticketChannelId + "> (" + ticketChannelId + ")");
   lines.push(":nf_list: **Type** " + type.title);
   lines.push(":nf_filter: **Priority** " + type.priority);
   lines.push(":nf_clock: **Status** open");
@@ -274,7 +274,7 @@ async function createTicket(interaction, type) {
 
     const detailsMessage = await channel.send({
       components:[
-        containerFor(ticketDetails(type, interaction, answers, profile)),
+        containerFor(ticketDetails(type, interaction, answers, profile, channel.id)),
         new ActionRowBuilder().addComponents(closeButton, toolsButton)
       ],
       flags:V2,
