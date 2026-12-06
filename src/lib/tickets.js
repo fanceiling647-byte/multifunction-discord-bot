@@ -3,7 +3,6 @@ const {
   MessageFlags, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder,
   TextDisplayBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
-const archiver = require("archiver");
 
 const V2 = MessageFlags.IsComponentsV2 ?? (1 << 15);
 const EPHEMERAL = MessageFlags.Ephemeral ?? 64;
@@ -330,7 +329,8 @@ async function createTranscript(channel) {
     participants.set(message.author.id, person);
   }
 
-  const archive = archiver("zip", {zlib:{level:9}});
+  const {ZipArchive} = await import("archiver");
+  const archive = new ZipArchive({zlib:{level:9}});
   const chunks = [];
   const done = new Promise((resolve,reject) => {
     archive.on("data", chunk => chunks.push(chunk));
