@@ -79,7 +79,7 @@ const commands = [
       .addIntegerOption(o => o.setName("amount").setDescription("Number of messages to delete").setRequired(true).setMinValue(1).setMaxValue(100)),
     async execute(interaction) {
       const amount = interaction.options.getInteger("amount", true);
-      await interaction.deferReply({ flags: require("../lib/components-v2").COMPONENTS_V2 | require("../lib/components-v2").EPHEMERAL });
+      await interaction.deferReply({ flags: require("../lib/components-v2").EPHEMERAL });
       const deleted = await interaction.channel.bulkDelete(amount, true);
       await replyV2(
         interaction,
