@@ -175,11 +175,16 @@ async function resolveRobloxIdentity(value) {
   } catch { return fallback; }
 }
 
+function emoji(guild, name, fallback) {
+  const match = guild?.emojis?.cache?.find(item => item.name === name);
+  return match ? match.toString() : fallback;
+}
+
 function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelId) {
   const identity = type.fields.find(field => field.id === "reported_identity" || field.id === "your_identity");
   const lines = [
     "### <:nf_paper:1574877092561289360> " + type.title + ": " + interaction.user.username,
-    ":nf_info: **Request details**"
+    emoji(interaction.guild, "nf_info", "ℹ️") + " **Request details**"
   ];
 
   if (type.platform === "roblox" && identity) {
@@ -196,12 +201,12 @@ function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelI
   }
 
   lines.push("");
-  lines.push(":nf_bell: **Support team** <@&" + STAFF_ROLE() + "> (" + STAFF_ROLE() + ")");
-  lines.push(":nf_user: **Opened by** <@" + interaction.user.id + "> (" + interaction.user.id + ")");
-  lines.push(":nf_text_bubble: **Channel** <#" + ticketChannelId + "> (" + ticketChannelId + ")");
-  lines.push(":nf_list: **Type** " + type.title);
-  lines.push(":nf_filter: **Priority** " + type.priority);
-  lines.push(":nf_clock: **Status** open");
+  lines.push(emoji(interaction.guild, "nf_bell", "🔔") + " **Support team** <@&" + STAFF_ROLE() + "> (" + STAFF_ROLE() + ")");
+  lines.push(emoji(interaction.guild, "nf_user", "👤") + " **Opened by** <@" + interaction.user.id + "> (" + interaction.user.id + ")");
+  lines.push(emoji(interaction.guild, "nf_text_bubble", "💬") + " **Channel** <#" + ticketChannelId + "> (" + ticketChannelId + ")");
+  lines.push(emoji(interaction.guild, "nf_list", "📋") + " **Type** " + type.title);
+  lines.push(emoji(interaction.guild, "nf_filter", "⚑") + " **Priority** " + type.priority);
+  lines.push(emoji(interaction.guild, "nf_clock", "🕒") + " **Status** open");
   return lines.join("\n");
 }
 
@@ -628,7 +633,7 @@ async function submitRequestClose(interaction, channelId) {
   await channel.send({
     components:[
       containerFor([
-        "### <:nf_bell:1579010596622442636> Request to Close",
+        "### " + emoji(interaction.guild, "nf_bell", "🔔") + " Request to Close",
         "Requested by <@" + interaction.user.id + ">.",
         "",
         message
