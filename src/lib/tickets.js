@@ -7,6 +7,7 @@ const {
 const V2 = MessageFlags.IsComponentsV2 ?? (1 << 15);
 const EPHEMERAL = MessageFlags.Ephemeral ?? 64;
 const STAFF_ROLE = () => process.env.TICKET_STAFF_ROLE_ID || "1579018101968871494";
+const DEFAULT_CATEGORY_ID = "1578604032086245576";
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 9 * 1024 * 1024;
 
@@ -77,6 +78,28 @@ function containerFor(text) {
     box.addTextDisplayComponents(new TextDisplayBuilder().setContent(part));
   }
   return box;
+}
+
+function ticketComponents(text) {
+  return {
+    components:[containerFor(text)],
+    allowedMentions:{parse:[]}
+  };
+}
+
+function ticketMessage(text, ephemeral = false) {
+  return {
+    ...ticketComponents(text),
+    flags:V2 | (ephemeral ? EPHEMERAL : 0)
+  };
+}
+
+async function replyTicket(interaction, text, ephemeral = true) {
+  const payload = ticketMessage(text, ephemeral);
+  if (interaction.deferred || interaction.replied) {
+    return interaction.followUp(payload);
+  }
+  return interaction.reply(payload);
 }
 
 function buildTicketPanelPayload() {
@@ -216,7 +239,7 @@ function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelI
 }
 
 async function createTicket(interaction, type) {
-  await interaction.deferReply({flags:EPHEMERAL});
+  await interaction.deferReply({flags:EPHEMERAL | V2});
   const guild = interaction.guild;
   if (!guild) throw new Error("Tickets can only be opened in a server.");
 
@@ -230,7 +253,7 @@ async function createTicket(interaction, type) {
     return meta && meta.owner === interaction.user.id && meta.type === type.id && meta.status === "open";
   });
   if (existing) {
-    await interaction.editReply({content:"You already have an open " + type.title + " ticket: " + existing});
+    await interaction.editReply(ticketComponents("You already have an open " + type.title + " ticket: " + existing));
     return;
   }
 
@@ -271,7 +294,12 @@ async function createTicket(interaction, type) {
     name:name.slice(0, 90), type:ChannelType.GuildText, topic:writeMeta(meta),
     permissionOverwrites:overwrites
   };
-  if (process.env.TICKET_CATEGORY_ID) options.parent = process.env.TICKET_CATEGORY_ID;
+  const categoryId = process.env.TICKET_CATEGORY_ID || DEFAULT_CATEGORY_ID;
+  const category = await guild.channels.fetch(categoryId).catch(() => null);
+  if (!category || category.type !== ChannelType.GuildCategory) {
+    throw new Error("The configured ticket category is unavailable or is not a category: " + categoryId);
+  }
+  options.parent = category.id;
 
   const channel = await guild.channels.create(options);
   try {
@@ -281,17 +309,17 @@ async function createTicket(interaction, type) {
       .setCustomId("ticket:tools").setLabel("Ticket Tools")
       .setEmoji({id:"1574877092561289360",name:"nf_paper"}).setStyle(ButtonStyle.Secondary);
 
+    const detailsContainer = containerFor(ticketDetails(type, interaction, answers, profile, channel.id))
+      .addActionRowComponents(new ActionRowBuilder().addComponents(closeButton, toolsButton));
+
     const detailsMessage = await channel.send({
-      components:[
-        containerFor(ticketDetails(type, interaction, answers, profile, channel.id)),
-        new ActionRowBuilder().addComponents(closeButton, toolsButton)
-      ],
+      components:[detailsContainer],
       flags:V2,
       allowedMentions:{parse:[], users:[interaction.user.id], roles:[staffId]}
     });
     meta.message = detailsMessage.id;
     await channel.setTopic(writeMeta(meta));
-    await interaction.editReply({content:"Your ticket has been opened: " + channel});
+    await interaction.editReply(ticketComponents("Your ticket has been opened: " + channel));
   } catch (error) {
     await channel.delete("Ticket setup failed").catch(() => {});
     throw error;
@@ -466,15 +494,15 @@ async function closeTicket(interaction) {
   const channel = interaction.channel;
   const meta = readMeta(channel);
   if (!meta) {
-    await interaction.reply({content:"This is not a ticket channel.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This is not a ticket channel.");
     return;
   }
   if (meta.status === "closed") {
-    await interaction.reply({content:"This ticket has already been closed.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This ticket has already been closed.");
     return;
   }
 
-  await interaction.deferReply({flags:EPHEMERAL});
+  await interaction.deferReply({flags:EPHEMERAL | V2});
   const transcript = await createTranscript(channel);
   const participantLines = transcript.participants.map(person =>
     "<@" + person.id + "> (" + inlineCode(person.id) + ") · " + inlineCode(person.count) + " · " +
@@ -535,39 +563,40 @@ async function closeTicket(interaction) {
     }
   }
 
-  await channel.send({
-    content:delivered
+  await channel.send(ticketMessage(
+    delivered
       ? "🔒 This ticket has been closed. The transcript was sent to the ticket owner by DM."
-      : "🔒 This ticket has been closed, but I could not DM the transcript. The owner may have DMs disabled or the archive may be too large.",
-    allowedMentions:{parse:[]}
-  }).catch(() => {});
+      : "🔒 This ticket has been closed, but I could not DM the transcript. The owner may have DMs disabled or the archive may be too large."
+  )).catch(() => {});
 
-  await interaction.editReply({
-    content:delivered
+  await interaction.editReply(ticketComponents(
+    delivered
       ? "Ticket closed. The transcript has been sent to the ticket owner's DMs."
       : "Ticket closed, but the transcript could not be delivered: " + (dmError?.message || "Unknown error") + "."
-  });
+  ));
 }
 
 async function ticketTools(interaction) {
   const meta = readMeta(interaction.channel);
   if (!meta) {
-    await interaction.reply({content:"This is not a ticket channel.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This is not a ticket channel.");
     return;
   }
   if (!isStaff(interaction)) {
-    await interaction.reply({content:"Only members of the Ticket Staff role can use Ticket Tools.",flags:EPHEMERAL});
+    await replyTicket(interaction,"Only members of the Ticket Staff role can use Ticket Tools.");
     return;
   }
   if (meta.status !== "open") {
-    await interaction.reply({content:"This ticket is closed.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This ticket is closed.");
     return;
   }
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId("ticket:claim").setLabel("Claim").setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId("ticket:requestclose").setLabel("Request to Close").setStyle(ButtonStyle.Secondary)
   );
-  await interaction.reply({content:"Ticket Staff tools",components:[row],flags:EPHEMERAL});
+  const toolsContainer = containerFor("Ticket Staff tools")
+    .addActionRowComponents(row);
+  await interaction.reply({components:[toolsContainer],flags:EPHEMERAL | V2,allowedMentions:{parse:[]}});
 }
 
 async function claimTicket(interaction) {
@@ -577,40 +606,37 @@ async function claimTicket(interaction) {
     return;
   }
   if (!isStaff(interaction)) {
-    await interaction.reply({content:"Only members of the Ticket Staff role can claim tickets.",flags:EPHEMERAL});
+    await replyTicket(interaction,"Only members of the Ticket Staff role can claim tickets.");
     return;
   }
   if (meta.status !== "open") {
-    await interaction.reply({content:"This ticket is closed.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This ticket is closed.");
     return;
   }
   if (meta.claimedBy) {
-    await interaction.reply({
-      content:meta.claimedBy === interaction.user.id
-        ? "You have already claimed this ticket."
-        : "This ticket has already been claimed by <@" + meta.claimedBy + ">.",
-      flags:EPHEMERAL
-    });
+    await replyTicket(interaction,meta.claimedBy === interaction.user.id
+      ? "You have already claimed this ticket."
+      : "This ticket has already been claimed by <@" + meta.claimedBy + ">.");
     return;
   }
 
   meta.claimedBy = interaction.user.id;
   await interaction.channel.setTopic(writeMeta(meta));
   await interaction.channel.send({
-    content:"This ticket has been claimed by <@" + interaction.user.id + ">",
+    ...ticketMessage("This ticket has been claimed by <@" + interaction.user.id + ">"),
     allowedMentions:{parse:[],users:[interaction.user.id]}
   });
-  await interaction.reply({content:"You have claimed this ticket.",flags:EPHEMERAL});
+  await replyTicket(interaction,"You have claimed this ticket.");
 }
 
 async function requestCloseModal(interaction) {
   const meta = readMeta(interaction.channel);
   if (!meta || meta.status !== "open") {
-    await interaction.reply({content:"This ticket is not open.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This ticket is not open.");
     return;
   }
   if (!isStaff(interaction)) {
-    await interaction.reply({content:"Only members of the Ticket Staff role can request closure.",flags:EPHEMERAL});
+    await replyTicket(interaction,"Only members of the Ticket Staff role can request closure.");
     return;
   }
 
@@ -637,7 +663,7 @@ async function submitRequestClose(interaction, channelId) {
   const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
   const meta = readMeta(channel);
   if (!channel || !meta || meta.status !== "open") {
-    await interaction.reply({content:"This ticket is no longer open.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This ticket is no longer open.");
     return;
   }
 
@@ -645,27 +671,26 @@ async function submitRequestClose(interaction, channelId) {
   const close = new ButtonBuilder().setCustomId("ticket:close").setLabel("Close")
     .setEmoji("✖").setStyle(ButtonStyle.Danger);
 
+  const requestContainer = containerFor([
+    "### " + emoji(interaction.guild, "nf_bell", "🔔") + " Request to Close",
+    "Requested by <@" + interaction.user.id + ">.",
+    "",
+    message
+  ].join("\n")).addActionRowComponents(new ActionRowBuilder().addComponents(close));
+
   await channel.send({
-    components:[
-      containerFor([
-        "### " + emoji(interaction.guild, "nf_bell", "🔔") + " Request to Close",
-        "Requested by <@" + interaction.user.id + ">.",
-        "",
-        message
-      ].join("\n")),
-      new ActionRowBuilder().addComponents(close)
-    ],
+    components:[requestContainer],
     flags:V2,
     allowedMentions:{parse:[],users:[interaction.user.id]}
   });
-  await interaction.reply({content:"Your closure request has been posted in " + channel + ".",flags:EPHEMERAL});
+  await replyTicket(interaction,"Your closure request has been posted in " + channel + ".");
 }
 
 async function handleTicketInteraction(interaction) {
   if (interaction.isStringSelectMenu() && interaction.customId === "ticket:select") {
     const type = TYPES.find(item => item.id === interaction.values[0]);
     if (!type) {
-      await interaction.reply({content:"That ticket type is not available.",flags:EPHEMERAL});
+      await replyTicket(interaction,"That ticket type is not available.");
       return true;
     }
     await interaction.showModal(makeModal(type));
@@ -678,7 +703,7 @@ async function handleTicketInteraction(interaction) {
     if (parts[1] === "modal") {
       const type = TYPES.find(item => item.id === parts[2]);
       if (!type) {
-        await interaction.reply({content:"That ticket form is no longer available.",flags:EPHEMERAL});
+        await replyTicket(interaction,"That ticket form is no longer available.");
         return true;
       }
       await createTicket(interaction,type);
