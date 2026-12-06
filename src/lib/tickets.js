@@ -356,33 +356,68 @@ function inlineCode(value) {
 }
 
 function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelId) {
-  const identity = type.fields.find(field => field.id === "reported_identity" || field.id === "your_identity");
-  const lines = [
-    "### <:nf_paper:1574877092561289360> " + type.title + ": " + interaction.user.username,
-    emoji(interaction.guild, "nf_info", "ℹ️") + " **Request details**"
+  const identity = type.fields.find(field =>
+    field.id === "reported_identity" || field.id === "your_identity"
+  );
+
+  let heading = "Support";
+  if (type.id === "staff_report") heading = "Staff Report";
+  else if (type.id === "emergency_hotline") heading = "Emergency Hotline";
+  else if (type.id.endsWith("_appeal")) heading = "Appeal";
+  else if (type.id.endsWith("_report")) heading = "Report";
+
+  // Appeals from Roblox use the Roblox username supplied in the form.
+  // Other ticket headings use the Discord username of the person opening it.
+  const headingName = type.platform === "roblox" && type.id.endsWith("_appeal")
+    ? (robloxProfile?.name || answers[identity?.id] || interaction.user.username)
+    : interaction.user.username;
+
+  const requestLines = [
+    "### <:nf_paper:1578236742341754930> " + heading + ": " + headingName,
+    "<:nf_info:1578236724608503868> **Request details**",
+    "**User** <@" + interaction.user.id + ">"
   ];
 
-  if (type.platform === "roblox" && identity) {
-    lines.push("**User** " + (robloxProfile?.name || answers[identity.id] || "None provided"));
-    lines.push("**Roblox ID** " + (robloxProfile?.id || "Not available"));
-  } else if (identity) {
-    lines.push("**" + identity.label + "** " + (answers[identity.id] || "None provided"));
+  if (type.platform === "roblox" && robloxProfile?.id && robloxProfile.id !== "Not available") {
+    requestLines.push("**Roblox ID** " + inlineCode(robloxProfile.id));
+  } else {
+    requestLines.push("**Discord ID** " + inlineCode(interaction.user.id));
   }
 
   for (const field of type.fields) {
-    if (identity && field.id === identity.id) continue;
-    lines.push("**" + field.label + "**");
-    lines.push(answers[field.id] || "None provided");
+    const answer = answers[field.id] || "None provided";
+
+    if (field.id === "your_identity") {
+      // The ticket opener and platform identity are already shown above.
+      continue;
+    }
+
+    if (field.id === "reported_identity") {
+      if (type.platform === "roblox" && robloxProfile) {
+        requestLines.push("**Reported User** " + robloxProfile.name);
+        requestLines.push("**Roblox ID** " + inlineCode(robloxProfile.id));
+      } else {
+        requestLines.push("**Reported User** " + answer);
+      }
+      continue;
+    }
+
+    requestLines.push("**" + field.label + "** " + answer);
   }
 
-  lines.push("");
-  lines.push(emoji(interaction.guild, "nf_bell", "🔔") + " **Support team** <@&" + STAFF_ROLE() + "> (" + inlineCode(STAFF_ROLE()) + ")");
-  lines.push(emoji(interaction.guild, "nf_user", "👤") + " **Opened by** <@" + interaction.user.id + "> (" + inlineCode(interaction.user.id) + ")");
-  lines.push(emoji(interaction.guild, "nf_text_bubble", "💬") + " **Channel** <#" + ticketChannelId + "> (" + inlineCode(ticketChannelId) + ")");
-  lines.push(emoji(interaction.guild, "nf_list", "📋") + " **Type** " + inlineCode(type.title));
-  lines.push(emoji(interaction.guild, "nf_filter", "⚑") + " **Priority** " + inlineCode(type.priority));
-  lines.push(emoji(interaction.guild, "nf_clock", "🕒") + " **Status** " + inlineCode("open"));
-  return lines.join("\n");
+  const metadataLines = [
+    "<:nf_bell:1578236706031665153> **Support team** <@&" + STAFF_ROLE() + "> (" + inlineCode(STAFF_ROLE()) + ")",
+    "<:nf_user:1578236682355089458> **Opened by** <@" + interaction.user.id + "> (" + inlineCode(interaction.user.id) + ")",
+    "<:nf_text_bubble:1578236658845880331> **Channel** <#" + ticketChannelId + "> (" + inlineCode(ticketChannelId) + ")",
+    "<:nf_list:1578236639187046491> **Type** " + inlineCode(type.title),
+    "<:nf_filter:1578236619822075914> **Priority** " + inlineCode(type.priority.charAt(0).toUpperCase() + type.priority.slice(1)),
+    "<:nf_clock:1578236600058515498> **Status** " + inlineCode("open")
+  ];
+
+  return {
+    requestDetails: requestLines.join("\n"),
+    metadata: metadataLines.join("\n")
+  };
 }
 
 async function createTicket(interaction, type) {
@@ -462,13 +497,37 @@ async function createTicket(interaction, type) {
     console.log("[TICKETS] Created " + channel.id + " under category " + category.id);
 
     const closeButton = new ButtonBuilder()
-      .setCustomId("ticket:close").setLabel("Close").setEmoji("✖").setStyle(ButtonStyle.Danger);
+      .setCustomId("ticket:close")
+      .setLabel("Close")
+      .setEmoji({ id: "1578238377852018739", name: "nf_cross" })
+      .setStyle(ButtonStyle.Danger);
     const toolsButton = new ButtonBuilder()
-      .setCustomId("ticket:tools").setLabel("Ticket Tools")
-      .setEmoji({id:"1574877092561289360",name:"nf_paper"}).setStyle(ButtonStyle.Secondary);
+      .setCustomId("ticket:tools")
+      .setLabel("Ticket Tools")
+      .setEmoji({ id: "1579011832524312628", name: "fn_gear" })
+      .setStyle(ButtonStyle.Secondary);
 
-    const detailsContainer = containerFor(ticketDetails(type, interaction, answers, profile, channel.id))
-      .addActionRowComponents(new ActionRowBuilder().addComponents(closeButton, toolsButton));
+    const details = ticketDetails(type, interaction, answers, profile, channel.id);
+    const detailsContainer = new ContainerBuilder();
+
+    for (const part of splitText(details.requestDetails)) {
+      detailsContainer.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(part)
+      );
+    }
+
+    detailsContainer
+      .addSeparatorComponents({
+        type: 14,
+        divider: true,
+        spacing: 1
+      })
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(details.metadata)
+      )
+      .addActionRowComponents(
+        new ActionRowBuilder().addComponents(closeButton, toolsButton)
+      );
 
     const detailsMessage = await channel.send({
       components:[detailsContainer],
