@@ -10,7 +10,9 @@ const {
   Events,
   ActivityType,
   GatewayIntentBits,
-  Partials
+  Partials,
+  REST,
+  Routes
 } = require("discord.js");
 
 if (!process.env.DISCORD_TOKEN) {
