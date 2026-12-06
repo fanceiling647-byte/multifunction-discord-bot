@@ -260,7 +260,7 @@ async function handleButton(i) {
       return true;
     }
 
-    await i.deferReply({ flags: COMPONENTS_V2 | EPHEMERAL });
+    await i.deferReply({ flags: EPHEMERAL });
     try {
       const result = await acceptPendingGroupRequest(groupId, robloxUserId);
       await editReplyV2(i, result);
