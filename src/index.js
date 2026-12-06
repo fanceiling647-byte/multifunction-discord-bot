@@ -98,4 +98,15 @@ process.on("uncaughtException", error => {
   process.exit(1);
 });
 
-client.login(process.env.DISCORD_TOKEN);
+console.log("[STARTUP] Starting Discord bot...");
+console.log("[STARTUP] Node version:", process.version);
+console.log("[STARTUP] Token exists:", Boolean(process.env.DISCORD_TOKEN));
+
+client.login(process.env.DISCORD_TOKEN)
+  .then(() => {
+    console.log("[STARTUP] Discord login successful.");
+  })
+  .catch(error => {
+    console.error("[STARTUP] Discord login failed:", error);
+    process.exitCode = 1;
+  });
