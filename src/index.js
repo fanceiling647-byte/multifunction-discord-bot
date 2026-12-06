@@ -4,7 +4,7 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const { handleButton } = require("./commands/management");
-const { handleTicketInteraction } = require("./lib/tickets");
+const { handleTicketInteraction, ticketMessage } = require("./lib/tickets");
 
 const {
   Client,
@@ -126,10 +126,10 @@ client.on(Events.InteractionCreate, async interaction => {
     if (handledByTickets) return;
   } catch (error) {
     console.error("[TICKETS] Interaction failed:", error);
-    const response = {
-      content: "The ticket action could not be completed. Check the bot permissions, Ticket Staff role, and ticket configuration.",
-      ephemeral: true
-    };
+    const response = ticketMessage(
+      "The ticket action could not be completed. Check the bot permissions, Ticket Staff role, and ticket configuration.",
+      true
+    );
     if (interaction.deferred || interaction.replied) {
       await interaction.followUp(response).catch(() => {});
     } else {
@@ -177,10 +177,12 @@ client.on(Events.InteractionCreate, async interaction => {
   } catch (error) {
     console.error(`[COMMAND] /${interaction.commandName} failed:`, error);
 
-    const response = {
-      content: "Something went wrong while running that command. The error has been logged.",
-      ephemeral: true
-    };
+    const response = interaction.commandName === "ticketpanel"
+      ? ticketMessage("Something went wrong while posting the ticket panel. Check the bot permissions and ticket configuration.", true)
+      : {
+          content: "Something went wrong while running that command. The error has been logged.",
+          ephemeral: true
+        };
 
     if (interaction.replied || interaction.deferred) {
       await interaction.followUp(response).catch(() => {});
