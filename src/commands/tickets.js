@@ -21,9 +21,8 @@ module.exports = [
     async execute(interaction) {
       const channel = interaction.options.getChannel("channel", true);
       const permissions = channel.permissionsFor(interaction.guild.members.me);
-      if (!permissions?.has(PermissionFlagsBits.SendMessages) ||
-          !permissions?.has(PermissionFlagsBits.EmbedLinks)) {
-        throw new Error("I need Send Messages and Embed Links permissions in " + channel + ".");
+      if (!permissions?.has(PermissionFlagsBits.SendMessages)) {
+        throw new Error("I need Send Messages permission in " + channel + ".");
       }
 
       await channel.send(buildTicketPanelPayload());
