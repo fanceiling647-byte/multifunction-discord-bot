@@ -131,7 +131,10 @@ client.on(Events.InteractionCreate, async interaction => {
       true
     );
     if (interaction.deferred) {
-      await interaction.editReply(response).catch(() => {});
+      await interaction.editReply({
+        components: response.components,
+        allowedMentions: response.allowedMentions
+      }).catch(() => {});
     } else if (interaction.replied) {
       await interaction.followUp(response).catch(() => {});
     } else {
