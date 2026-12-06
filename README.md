@@ -40,20 +40,20 @@ Moderation commands require the relevant moderator permissions. The bot itself m
 
 ## Embed and application management commands
 
-- `/embed` — build an embed and send it to a selected channel. Supports title, description, HEX color, author, footer, timestamp, image, thumbnail, up to three fields, and two URL buttons.
+- `/embed` — build a Components V2 card and send it to a selected channel. Supports title, description, author, footer, timestamp, image/thumbnail links, up to three fields, and two URL buttons.
 - `/rolebutton` — post a button that adds, removes, or toggles a selected Discord role.
 - `/replybutton` — post a button that sends a configured private response to the person clicking it.
-- `/approveapplication` — approve an applicant and post an approval embed with a Roblox group link and an applicant-only **Accept Me** button.
-- `/denyapplication` — post a denial embed.
+- `/approveapplication` — approve an applicant and post a Components V2 application card with a Roblox group link and an applicant-only **Accept Me** button.
+- `/denyapplication` — post a Components V2 denial card.
 - `/ticketpanel channel` — post the Components V2 Online Support panel (Manage Server required).
 
 Both application commands ask for division, optional sub-division, Discord user, reason, Roblox group ID, and Roblox username. The optional sub-division choices are validated against the selected division. Discord slash-command choices cannot dynamically hide/show another option based on a previous choice, so all sub-division choices are visible; an incompatible selection is rejected.
 
 ## Private ticket system
 
-Use `/ticketpanel channel` to post the Online Support panel. Members choose one of eight ticket types; the bot opens the corresponding required/optional modal and creates a private text channel visible only to the ticket owner, the configured Ticket Staff role, and the bot. Staff can claim tickets or send a closure request. The Close button can be used by the ticket owner or staff; closing creates a ZIP containing an HTML transcript and eligible downloaded attachments, then DMs the archive and message/participant/attachment summary to the ticket owner. Attachments that cannot be safely downloaded are listed as skipped and retain their original Discord links in the transcript.
+Use `/ticketpanel channel` to post or update the Online Support panel (re-running the command updates the existing panel instead of creating another copy). Members choose one of eight ticket types; the bot opens the corresponding required/optional modal and creates a private text channel visible only to the ticket owner, Ticket Staff, and the bot. All bot messages, ticket notifications, and ticket controls use Components V2 containers; buttons and select menus are nested inside their containers. Staff can claim tickets or send a closure request. The Close button can be used by the ticket owner or staff; closing updates the original ticket message, locks the owner out of writing, creates a ZIP containing an HTML transcript and eligible downloaded attachments, then DMs the archive and message/participant/attachment summary to the ticket owner. Attachments that cannot be safely downloaded are listed as skipped and retain their original Discord links in the transcript.
 
-Set `TICKET_STAFF_ROLE_ID` to the Ticket Staff role (defaults to `1579018101968871494`). New ticket channels are created under category `1578604032086245576`. The bot needs **Manage Channels**, **View Channels**, **Send Messages**, **Read Message History**, **Attach Files**, and **Embed Links** permissions. Ticket transcripts save up to 8 MB of attachments and the ZIP is capped at 9 MB for DM delivery; larger/unavailable attachments are marked as skipped.
+Set `TICKET_STAFF_ROLE_ID` to the Ticket Staff role (defaults to `1579018101968871494`). Every new ticket channel is explicitly moved to and verified under category `1578604032086245576`; ticket creation fails visibly if that category cannot be found or set. The bot needs **Manage Channels**, **View Channels**, **Send Messages**, **Read Message History**, **Attach Files**, and **Embed Links** permissions. Ticket transcripts save up to 8 MB of attachments and the ZIP is capped at 9 MB for DM delivery; larger/unavailable attachments are marked as skipped.
 
 ### Roblox group acceptance setup (optional)
 
@@ -96,6 +96,7 @@ src/
     moderation.js
     tickets.js
   lib/
+    components-v2.js
     storage.js
     tickets.js
   worker.js                # optional Cloudflare HTTP interactions handler
