@@ -93,7 +93,9 @@ Cloudflare Workers have platform limits and are not a general-purpose always-on 
 src/
   commands/
     general.js
+    management.js
     moderation.js
+    tickets.js
   lib/
     storage.js
     tickets.js
