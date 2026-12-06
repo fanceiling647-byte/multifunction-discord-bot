@@ -96,9 +96,13 @@ function ticketMessage(text, ephemeral = false) {
 
 async function replyTicket(interaction, text, ephemeral = true) {
   const payload = ticketMessage(text, ephemeral);
-  if (interaction.deferred || interaction.replied) {
-    return interaction.followUp(payload);
+  if (interaction.deferred) {
+    return interaction.editReply({
+      components: payload.components,
+      allowedMentions: payload.allowedMentions
+    });
   }
+  if (interaction.replied) return null;
   return interaction.reply(payload);
 }
 
@@ -303,6 +307,17 @@ async function createTicket(interaction, type) {
 
   const channel = await guild.channels.create(options);
   try {
+    // Set the parent again explicitly and verify the returned channel.
+    await channel.setParent(category.id, { lockPermissions: false });
+    const verifiedChannel = await guild.channels.fetch(channel.id);
+    if (!verifiedChannel || verifiedChannel.parentId !== category.id) {
+      throw new Error(
+        "Ticket channel was created, but Discord did not place it under category " +
+        category.id + ". Actual parent: " + (verifiedChannel?.parentId || "none")
+      );
+    }
+    console.log("[TICKETS] Created " + channel.id + " under category " + category.id);
+
     const closeButton = new ButtonBuilder()
       .setCustomId("ticket:close").setLabel("Close").setEmoji("✖").setStyle(ButtonStyle.Danger);
     const toolsButton = new ButtonBuilder()
@@ -493,100 +508,142 @@ async function createTranscript(channel) {
 async function closeTicket(interaction) {
   const channel = interaction.channel;
   const meta = readMeta(channel);
+
   if (!meta) {
-    await replyTicket(interaction,"This is not a ticket channel.");
+    await replyTicket(interaction, "This is not a ticket channel.");
     return;
   }
   if (meta.status === "closed") {
-    await replyTicket(interaction,"This ticket has already been closed.");
+    await replyTicket(interaction, "This ticket has already been closed.");
     return;
   }
 
-  await interaction.deferReply({flags:EPHEMERAL | V2});
-  const transcript = await createTranscript(channel);
-  const participantLines = transcript.participants.map(person =>
-    "<@" + person.id + "> (" + inlineCode(person.id) + ") · " + inlineCode(person.count) + " · " +
-    (person.bot ? "Bot" : "Member")
-  );
+  await interaction.deferUpdate();
 
-  const dmLines = [
-    "### <:nf_paper:1574877092561289360> Ticket transcript",
-    "<:nf_user:1574877125918330910> **Participants**",
-    ...(participantLines.length ? participantLines : ["No participants recorded."]),
-    "",
-    "<:nf_user:1574877125918330910> **Ticket owner** <@" + meta.owner + "> (" + inlineCode(meta.owner) + ")",
-    "<:nf_paper:1574877092561289360> **Channel** <#" + channel.id + "> (" + inlineCode(channel.id) + ")",
-    "<:nf_list:1574877068544446575> **Panel** " + inlineCode(meta.title),
-    "<:nf_text_bubble:1574877117089579120> **Messages** " + inlineCode(transcript.messages.length),
-    "<:nf_archive:1574877008880738395> **Attachments saved** " + inlineCode(transcript.savedCount),
-    "<:nf_ghost:1574877050886693108> **Attachments skipped** " + inlineCode(transcript.skippedCount),
-    "<:nf_archive:1574877008880738395> **Archive size** " + inlineCode(humanBytes(transcript.buffer.length))
-  ];
-
-  let delivered = false;
-  let dmError = null;
   try {
-    if (transcript.buffer.length > MAX_ARCHIVE_BYTES) throw new Error("The transcript archive exceeds the configured upload safety limit.");
-    const owner = await interaction.client.users.fetch(meta.owner);
-    await owner.send({
-      components:[containerFor(dmLines.join("\n"))],
-      files:[{attachment:transcript.buffer,name:"ticket-" + channel.id + "-transcript.zip"}],
-      flags:V2,
-      allowedMentions:{parse:[],users:[meta.owner]}
-    });
-    delivered = true;
-  } catch (error) {
-    dmError = error;
-    console.warn("[TICKETS] Could not DM transcript:", error.message);
-  }
+    const transcript = await createTranscript(channel);
+    const participantLines = transcript.participants.map(person =>
+      "<@" + person.id + "> (" + inlineCode(person.id) + ") · " +
+      inlineCode(person.count) + " · " + (person.bot ? "Bot" : "Member")
+    );
 
-  const closed = {...meta,status:"closed",closedAt:new Date().toISOString(),closedBy:interaction.user.id};
-  await channel.setTopic(writeMeta(closed)).catch(() => {});
-  await channel.permissionOverwrites.edit(meta.owner, {
-    SendMessages:false, AttachFiles:false, AddReactions:false, SendMessagesInThreads:false
-  }).catch(error => console.warn("[TICKETS] Could not lock ticket owner:",error.message));
-  if (!channel.name.startsWith("closed-")) {
-    await channel.setName(("closed-" + channel.name).slice(0,100)).catch(() => {});
-  }
+    const dmLines = [
+      "### <:nf_paper:1574877092561289360> Ticket transcript",
+      "<:nf_user:1574877125918330910> **Participants**",
+      ...(participantLines.length ? participantLines : ["No participants recorded."]),
+      "",
+      "<:nf_user:1574877125918330910> **Ticket owner** <@" + meta.owner + "> (" + inlineCode(meta.owner) + ")",
+      "<:nf_paper:1574877092561289360> **Channel** <#" + channel.id + "> (" + inlineCode(channel.id) + ")",
+      "<:nf_list:1574877068544446575> **Panel** " + inlineCode(meta.title),
+      "<:nf_text_bubble:1574877117089579120> **Messages** " + inlineCode(transcript.messages.length),
+      "<:nf_archive:1574877008880738395> **Attachments saved** " + inlineCode(transcript.savedCount),
+      "<:nf_ghost:1574877050886693108> **Attachments skipped** " + inlineCode(transcript.skippedCount),
+      "<:nf_archive:1574877008880738395> **Archive size** " + inlineCode(humanBytes(transcript.buffer.length))
+    ];
 
-  if (meta.message) {
-    const original = await channel.messages.fetch(meta.message).catch(() => null);
-    if (original?.components?.length) {
-      const close = new ButtonBuilder().setCustomId("ticket:close").setLabel("Closed")
-        .setEmoji("✖").setStyle(ButtonStyle.Danger).setDisabled(true);
-      const tools = new ButtonBuilder().setCustomId("ticket:tools").setLabel("Ticket Tools")
-        .setEmoji({id:"1574877092561289360",name:"nf_paper"})
-        .setStyle(ButtonStyle.Secondary).setDisabled(true);
-      const closedContainer = new ContainerBuilder();
-      const existingText = original.components[0]?.components || [];
-      for (const component of existingText) {
-        if (component.type === 10 && typeof component.content === "string") {
-          closedContainer.addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(component.content)
-          );
-        }
+    let delivered = false;
+    let dmError = null;
+    try {
+      if (transcript.buffer.length > MAX_ARCHIVE_BYTES) {
+        throw new Error("The transcript archive exceeds the configured upload safety limit.");
       }
-      if (existingText.length === 0) {
-        closedContainer.addTextDisplayComponents(
-          new TextDisplayBuilder().setContent("This ticket has been closed.")
-        );
-      }
-      closedContainer.addActionRowComponents(new ActionRowBuilder().addComponents(close,tools));
-      await original.edit({components:[closedContainer]}).catch(() => {});
+
+      const owner = await interaction.client.users.fetch(meta.owner);
+      await owner.send({
+        components: [containerFor(dmLines.join("\n"))],
+        files: [{
+          attachment: transcript.buffer,
+          name: "ticket-" + channel.id + "-transcript.zip"
+        }],
+        flags: V2,
+        allowedMentions: { parse: [] }
+      });
+      delivered = true;
+    } catch (error) {
+      dmError = error;
+      console.warn("[TICKETS] Could not DM transcript:", error.message);
     }
+
+    const closed = {
+      ...meta,
+      status: "closed",
+      closedAt: new Date().toISOString(),
+      closedBy: interaction.user.id
+    };
+
+    await channel.setTopic(writeMeta(closed));
+    await channel.permissionOverwrites.edit(meta.owner, {
+      SendMessages: false,
+      AttachFiles: false,
+      AddReactions: false,
+      SendMessagesInThreads: false
+    });
+    await channel.setName(("closed-" + channel.name.replace(/^closed-/, "")).slice(0, 100));
+
+    const closeButton = new ButtonBuilder()
+      .setCustomId("ticket:close")
+      .setLabel("Closed")
+      .setEmoji("✖")
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(true);
+
+    const toolsButton = new ButtonBuilder()
+      .setCustomId("ticket:tools")
+      .setLabel("Ticket Tools")
+      .setEmoji({ id: "1574877092561289360", name: "nf_paper" })
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(true);
+
+    if (meta.message) {
+      const original = await channel.messages.fetch(meta.message).catch(() => null);
+      if (original) {
+        const originalContainer = original.components?.find(component => component.type === 17);
+        const textParts = (originalContainer?.components || [])
+          .filter(component => component.type === 10 && typeof component.content === "string")
+          .map(component => component.content);
+
+        let body = textParts.join("\n") || ("### " + meta.title);
+        body = body.replace(/\*\*Status\*\*\s+\`open\`/gi, "**Status** \`closed\`");
+        body += "\n\n-# Closed by <@" + interaction.user.id + ">.";
+
+        await original.edit({
+          components: [
+            containerFor(body).addActionRowComponents(
+              new ActionRowBuilder().addComponents(closeButton, toolsButton)
+            )
+          ]
+        });
+      }
+    }
+
+    if (interaction.message && interaction.message.id !== meta.message) {
+      const sourceContainer = interaction.message.components?.find(component => component.type === 17);
+      const sourceText = (sourceContainer?.components || [])
+        .filter(component => component.type === 10 && typeof component.content === "string")
+        .map(component => component.content)
+        .join("\n");
+
+      await interaction.message.edit({
+        components: [
+          containerFor((sourceText || "Request to close") + "\n\n-# Ticket closed.")
+        ]
+      }).catch(error => console.warn("[TICKETS] Could not update closure request:", error.message));
+    }
+
+    if (!delivered) {
+      await interaction.followUp(ticketMessage(
+        "The ticket was closed, but I could not deliver the transcript by DM: " +
+        (dmError?.message || "Unknown error") + ". The channel is now locked.",
+        true
+      )).catch(() => {});
+    }
+  } catch (error) {
+    console.error("[TICKETS] Close action failed:", error);
+    await interaction.followUp(ticketMessage(
+      "The ticket could not be fully closed: " + error.message,
+      true
+    )).catch(() => {});
   }
-
-  await channel.send(ticketMessage(
-    delivered
-      ? "🔒 This ticket has been closed. The transcript was sent to the ticket owner by DM."
-      : "🔒 This ticket has been closed, but I could not DM the transcript. The owner may have DMs disabled or the archive may be too large."
-  )).catch(() => {});
-
-  await interaction.editReply(ticketComponents(
-    delivered
-      ? "Ticket closed. The transcript has been sent to the ticket owner's DMs."
-      : "Ticket closed, but the transcript could not be delivered: " + (dmError?.message || "Unknown error") + "."
-  ));
 }
 
 async function ticketTools(interaction) {
@@ -633,13 +690,14 @@ async function claimTicket(interaction) {
     return;
   }
 
+  // One public Components V2 announcement is the response to this button.
+  await interaction.deferUpdate();
   meta.claimedBy = interaction.user.id;
   await interaction.channel.setTopic(writeMeta(meta));
   await interaction.channel.send({
     ...ticketMessage("This ticket has been claimed by <@" + interaction.user.id + ">"),
-    allowedMentions:{parse:[],users:[interaction.user.id]}
+    allowedMentions: { parse: [], users: [interaction.user.id] }
   });
-  await replyTicket(interaction,"You have claimed this ticket.");
 }
 
 async function requestCloseModal(interaction) {
@@ -680,6 +738,7 @@ async function submitRequestClose(interaction, channelId) {
     return;
   }
 
+  await interaction.deferReply({ flags: EPHEMERAL | V2 });
   const message = interaction.fields.getTextInputValue("button").trim();
   const close = new ButtonBuilder().setCustomId("ticket:close").setLabel("Close")
     .setEmoji("✖").setStyle(ButtonStyle.Danger);
@@ -692,11 +751,12 @@ async function submitRequestClose(interaction, channelId) {
   ].join("\n")).addActionRowComponents(new ActionRowBuilder().addComponents(close));
 
   await channel.send({
-    components:[requestContainer],
-    flags:V2,
-    allowedMentions:{parse:[],users:[interaction.user.id]}
+    components: [requestContainer],
+    flags: V2,
+    allowedMentions: { parse: [], users: [interaction.user.id] }
   });
-  await replyTicket(interaction,"Your closure request has been posted in " + channel + ".");
+  // The public V2 request is the response; remove the temporary ephemeral ack.
+  await interaction.deleteReply().catch(() => {});
 }
 
 async function handleTicketInteraction(interaction) {
