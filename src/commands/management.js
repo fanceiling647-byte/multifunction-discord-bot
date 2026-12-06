@@ -1,8 +1,9 @@
 const {
-  SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+  SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   ChannelType, PermissionFlagsBits
 } = require("discord.js");
 const { resolveRobloxUser, acceptPendingGroupRequest } = require("../lib/roblox");
+const { COMPONENTS_V2, EPHEMERAL, createContainer, replyV2, editReplyV2 } = require("../lib/components-v2");
 
 const divisions = [
   "Executive Staff", "Department of State", "Central Intelligence Agency",
@@ -17,19 +18,42 @@ const allowedSubs = {
 };
 const txt = (i, n) => i.options.getString(n);
 
-function makeEmbed(title, description, color = "5865F2") {
-  const clean = String(color || "5865F2").replace(/^#/, "");
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) throw new Error("Color must be a six-digit HEX value, e.g. 5865F2.");
-  const embed = new EmbedBuilder().setColor(parseInt(clean, 16));
-  if (title) embed.setTitle(title);
-  if (description) embed.setDescription(description);
-  return embed;
+function makeCardText(title, description, extras = []) {
+  return [
+    title ? "## " + title : "",
+    description || "",
+    ...extras
+  ].filter(Boolean).join("\n\n");
+}
+function makeEmbedText(i, title, description) {
+  const extras = [];
+  if (txt(i, "author")) {
+    extras.push("**" + txt(i, "author") + "**" +
+      (txt(i, "author_url") ? " — " + txt(i, "author_url") : ""));
+  } else if (txt(i, "author_url")) {
+    throw new Error("Provide an author name when using author_url.");
+  }
+  for (let n = 1; n <= 3; n++) {
+    const suffix = n === 1 ? "" : String(n);
+    const name = txt(i, "field" + suffix + "_name");
+    const value = txt(i, "field" + suffix + "_value");
+    if (name || value) {
+      if (!name || !value) throw new Error("Provide both name and value for embed field " + n + ".");
+      extras.push("**" + name + "**\n" + value);
+    }
+  }
+  if (txt(i, "image_url")) extras.push("[Image](" + txt(i, "image_url") + ")");
+  if (txt(i, "thumbnail_url")) extras.push("[Thumbnail](" + txt(i, "thumbnail_url") + ")");
+  if (txt(i, "footer")) extras.push("-# " + txt(i, "footer") +
+    (txt(i, "footer_icon") ? " · " + txt(i, "footer_icon") : ""));
+  if (i.options.getBoolean("timestamp")) extras.push("-# " + new Date().toISOString());
+  return makeCardText(title, description, extras);
 }
 function getDestination(i) {
   const channel = i.options.getChannel("channel", true);
   if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) throw new Error("Choose a text or announcement channel.");
   const perms = channel.permissionsFor(i.guild.members.me);
-  if (!perms?.has(PermissionFlagsBits.SendMessages) || !perms?.has(PermissionFlagsBits.EmbedLinks)) throw new Error("I need Send Messages and Embed Links permissions in that channel.");
+  if (!perms?.has(PermissionFlagsBits.SendMessages)) throw new Error("I need Send Messages permission in that channel.");
   return channel;
 }
 function getApplication(i) {
@@ -42,21 +66,22 @@ function getApplication(i) {
     robloxUsername: txt(i, "roblox_username")
   };
 }
-function applicationEmbed(d, approved, robloxId, actor) {
-  return new EmbedBuilder()
-    .setColor(approved ? 0x57F287 : 0xED4245)
-    .setTitle(approved ? "Application Approved" : "Application Denied")
-    .setDescription(approved ? "Congratulations <@" + d.discordUser.id + ">! Your application has been approved." : "Your application for **" + d.division + "** has been denied.")
-    .addFields(
-      { name: "Division", value: d.division, inline: true },
-      { name: "Sub-Division", value: d.sub || "Not applicable", inline: true },
-      { name: "Discord User", value: "<@" + d.discordUser.id + ">", inline: true },
-      { name: "Roblox Account", value: "[" + d.robloxUsername + "](https://www.roblox.com/users/" + robloxId + "/profile)", inline: true },
-      { name: "Reason", value: d.reason },
-      { name: "Group ID", value: d.groupId, inline: true }
-    )
-    .setFooter({ text: "Decision by " + actor })
-    .setTimestamp();
+function applicationText(d, approved, robloxId, actor) {
+  return [
+    "## " + (approved ? "Application Approved" : "Application Denied"),
+    approved
+      ? "Congratulations <@" + d.discordUser.id + ">! Your application has been approved."
+      : "Your application for **" + d.division + "** has been denied.",
+    "",
+    "**Division:** " + d.division,
+    "**Sub-Division:** " + (d.sub || "Not applicable"),
+    "**Discord User:** <@" + d.discordUser.id + ">",
+    "**Roblox Account:** [" + d.robloxUsername + "](https://www.roblox.com/users/" + robloxId + "/profile)",
+    "**Reason:** " + d.reason,
+    "**Group ID:** " + d.groupId,
+    "",
+    "-# Decision by " + actor
+  ].join("\n");
 }
 
 const commands = [
@@ -89,21 +114,9 @@ const commands = [
       .addStringOption(o => o.setName("button2_url").setDescription("Second link button URL")),
     async execute(i) {
       const channel = getDestination(i);
-      const embed = makeEmbed(txt(i, "title"), txt(i, "description"), txt(i, "color"));
-      if (txt(i, "footer")) embed.setFooter({ text: txt(i, "footer"), iconURL: txt(i, "footer_icon") || undefined });
-      if (txt(i, "author")) embed.setAuthor({ name: txt(i, "author"), url: txt(i, "author_url") || undefined });
-      else if (txt(i, "author_url")) throw new Error("Provide an author name when using author_url.");
-      if (txt(i, "image_url")) embed.setImage(txt(i, "image_url"));
-      if (txt(i, "thumbnail_url")) embed.setThumbnail(txt(i, "thumbnail_url"));
-      if (i.options.getBoolean("timestamp")) embed.setTimestamp();
-      for (let n = 1; n <= 3; n++) {
-        const suffix = n === 1 ? "" : String(n);
-        const fn = txt(i, "field" + suffix + "_name"), fv = txt(i, "field" + suffix + "_value");
-        if (fn || fv) {
-          if (!fn || !fv) throw new Error("Provide both name and value for embed field " + n + ".");
-          embed.addFields({ name: fn, value: fv, inline: i.options.getBoolean("field" + suffix + "_inline") ?? false });
-        }
-      }
+      const color = String(txt(i, "color") || "5865F2").replace(/^#/, "");
+      if (!/^[0-9a-fA-F]{6}$/.test(color)) throw new Error("Color must be a six-digit HEX value, e.g. 5865F2.");
+      const text = makeEmbedText(i, txt(i, "title"), txt(i, "description"));
       const buttons = [];
       for (let n = 1; n <= 2; n++) {
         const label = txt(i, "button" + n + "_label"), url = txt(i, "button" + n + "_url");
@@ -112,8 +125,13 @@ const commands = [
           buttons.push(new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(url));
         }
       }
-      await channel.send({ embeds: [embed], components: buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [] });
-      await i.reply({ content: "Embed sent to " + channel + ".", ephemeral: true });
+      const rows = buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [];
+      await channel.send({
+        components: [createContainer(text || " ", rows)],
+        flags: COMPONENTS_V2,
+        allowedMentions: { parse: [] }
+      });
+      await replyV2(i, "Embed-style Components V2 message sent to " + channel + ".");
     }
   },
   {
@@ -128,10 +146,14 @@ const commands = [
     async execute(i) {
       const channel = getDestination(i), role = i.options.getRole("role", true), action = txt(i, "action");
       if (role.managed || role.position >= i.guild.members.me.roles.highest.position) throw new Error("I cannot manage that role. Move my bot role above it.");
-      const embed = makeEmbed(txt(i, "title") || "Role Selection", txt(i, "description") || "Click below to " + action + " **" + role.name + "**.");
+      const text = makeCardText(txt(i, "title") || "Role Selection", txt(i, "description") || "Click below to " + action + " **" + role.name + "**.");
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("role:" + action + ":" + role.id).setLabel(txt(i, "label")).setStyle(ButtonStyle.Primary));
-      await channel.send({ embeds: [embed], components: [row] });
-      await i.reply({ content: "Role button posted in " + channel + ".", ephemeral: true });
+      await channel.send({
+        components: [createContainer(text, [row])],
+        flags: COMPONENTS_V2,
+        allowedMentions: { parse: [] }
+      });
+      await replyV2(i, "Role button posted in " + channel + ".");
     }
   },
   {
@@ -145,10 +167,14 @@ const commands = [
     async execute(i) {
       const channel = getDestination(i), token = Buffer.from(txt(i, "response"), "utf8").toString("base64url");
       if (token.length > 85) throw new Error("Shorten the response; it is too long for a button.");
-      const embed = makeEmbed(txt(i, "title") || "More Information", txt(i, "description") || "Click below for more information.");
+      const text = makeCardText(txt(i, "title") || "More Information", txt(i, "description") || "Click below for more information.");
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("reply:" + token).setLabel(txt(i, "label")).setStyle(ButtonStyle.Secondary));
-      await channel.send({ embeds: [embed], components: [row] });
-      await i.reply({ content: "Reply button posted in " + channel + ".", ephemeral: true });
+      await channel.send({
+        components: [createContainer(text, [row])],
+        flags: COMPONENTS_V2,
+        allowedMentions: { parse: [] }
+      });
+      await replyV2(i, "Reply button posted in " + channel + ".");
     }
   }
 ];
@@ -169,27 +195,23 @@ for (const commandName of ["approveapplication", "denyapplication"]) {
       const d = getApplication(i);
       const channel = getDestination(i);
       if (!/^\d{1,20}$/.test(d.groupId)) throw new Error("Group ID must contain only digits.");
-      await i.deferReply({ ephemeral: true });
+      await i.deferReply({ flags: COMPONENTS_V2 | EPHEMERAL });
       const robloxUser = await resolveRobloxUser(d.robloxUsername);
       const approved = commandName === "approveapplication";
-      const embed = applicationEmbed(d, approved, robloxUser.id, i.user.tag);
-      // Put the applicant mention in message content: Discord does not generate
-      // actual mention notifications from text inside an embed.
-      const payload = {
-        content: `<@${d.discordUser.id}>`,
-        embeds: [embed],
-        allowedMentions: { users: [d.discordUser.id] }
-      };
+      const rows = [];
       if (approved) {
         const groupUrl = "https://www.roblox.com/communities/" + d.groupId;
-        const row = new ActionRowBuilder().addComponents(
+        rows.push(new ActionRowBuilder().addComponents(
           new ButtonBuilder().setLabel("Request the Roblox Group").setStyle(ButtonStyle.Link).setURL(groupUrl),
           new ButtonBuilder().setLabel("Accept Me").setStyle(ButtonStyle.Primary).setCustomId("appaccept:" + d.groupId + ":" + robloxUser.id + ":" + d.discordUser.id)
-        );
-        payload.components = [row];
+        ));
       }
-      await channel.send(payload);
-      await i.editReply((approved ? "Approved" : "Denied") + " application for " + d.discordUser + " (" + robloxUser.name + ") in " + channel + ".");
+      await channel.send({
+        components: [createContainer(applicationText(d, approved, robloxUser.id, i.user.tag), rows)],
+        flags: COMPONENTS_V2,
+        allowedMentions: { parse: [], users: [d.discordUser.id] }
+      });
+      await editReplyV2(i, (approved ? "Approved" : "Denied") + " application for " + d.discordUser + " (" + robloxUser.name + ") in " + channel + ".");
     }
   });
 }
@@ -197,47 +219,80 @@ for (const commandName of ["approveapplication", "denyapplication"]) {
 async function handleButton(i) {
   if (!i.isButton()) return false;
   const [kind, ...parts] = i.customId.split(":");
+
   if (kind === "role") {
     const [action, roleId] = parts;
     const member = await i.guild.members.fetch(i.user.id);
     const role = await i.guild.roles.fetch(roleId);
+
     if (!role || role.managed || role.position >= i.guild.members.me.roles.highest.position) {
-      await i.reply({ content: "That role is unavailable or above my highest role.", ephemeral: true }); return true;
+      await replyV2(i, "That role is unavailable or above my highest role.");
+      return true;
     }
+
     const has = member.roles.cache.has(roleId);
     if ((action === "add" && has) || (action === "remove" && !has)) {
-      await i.reply({ content: has ? "You already have that role." : "You do not have that role.", ephemeral: true }); return true;
+      await replyV2(i, has ? "You already have that role." : "You do not have that role.");
+      return true;
     }
+
     const remove = action === "remove" || (action === "toggle" && has);
-    if (remove) await member.roles.remove(role); else await member.roles.add(role);
-    await i.reply({ content: (remove ? "Removed " : "Added ") + "**" + role.name + "**.", ephemeral: true });
+    if (remove) await member.roles.remove(role);
+    else await member.roles.add(role);
+
+    await replyV2(i, (remove ? "Removed " : "Added ") + "**" + role.name + "**.");
     return true;
   }
+
   if (kind === "reply") {
-    await i.reply({ content: Buffer.from(parts.join(":"), "base64url").toString("utf8"), ephemeral: true }); return true;
+    await replyV2(i, Buffer.from(parts.join(":"), "base64url").toString("utf8"));
+    return true;
   }
+
   if (kind === "appaccept") {
     const [groupId, robloxUserId, discordUserId] = parts;
     if (i.user.id !== discordUserId) {
-      await i.reply({ content: "This acceptance button belongs to the applicant named in the approval.", ephemeral: true }); return true;
+      await replyV2(i, "This acceptance button belongs to the applicant named in the approval.");
+      return true;
     }
-    await i.deferReply({ ephemeral: true });
+
+    await i.deferReply({ flags: COMPONENTS_V2 | EPHEMERAL });
     try {
       const result = await acceptPendingGroupRequest(groupId, robloxUserId);
-      await i.editReply(result);
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setLabel("Request the Roblox Group").setStyle(ButtonStyle.Link).setURL("https://www.roblox.com/communities/" + groupId),
-        new ButtonBuilder().setLabel("Accepted").setStyle(ButtonStyle.Success).setCustomId("appdone:" + groupId + ":" + robloxUserId + ":" + discordUserId).setDisabled(true)
-      );
-      await i.message.edit({ components: [row] }).catch(() => {});
+      await editReplyV2(i, result);
+
+      const groupButton = new ButtonBuilder()
+        .setLabel("Request the Roblox Group")
+        .setStyle(ButtonStyle.Link)
+        .setURL("https://www.roblox.com/communities/" + groupId);
+      const acceptedButton = new ButtonBuilder()
+        .setLabel("Accepted")
+        .setStyle(ButtonStyle.Success)
+        .setCustomId("appdone:" + groupId + ":" + robloxUserId + ":" + discordUserId)
+        .setDisabled(true);
+
+      const existingContainer = i.message.components?.find(component => component.type === 17);
+      const existingText = (existingContainer?.components || [])
+        .filter(component => component.type === 10 && typeof component.content === "string")
+        .map(component => component.content)
+        .join("\n") || "Application status";
+
+      await i.message.edit({
+        components: [createContainer(existingText, [
+          new ActionRowBuilder().addComponents(groupButton, acceptedButton)
+        ])]
+      }).catch(error => console.warn("[BUTTON] Could not update accepted application message:", error.message));
     } catch (error) {
-      await i.editReply("I couldn't accept the Roblox group request: " + error.message);
+      await editReplyV2(i, "I couldn't accept the Roblox group request: " + error.message);
     }
     return true;
   }
+
   if (kind === "appdone") {
-    await i.reply({ content: "This application has already been processed.", ephemeral: true }); return true;
+    await replyV2(i, "This application has already been processed.");
+    return true;
   }
+
   return false;
 }
 
