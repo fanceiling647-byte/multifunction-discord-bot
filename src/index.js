@@ -130,7 +130,9 @@ client.on(Events.InteractionCreate, async interaction => {
       "The ticket action could not be completed. Check the bot permissions, Ticket Staff role, and ticket configuration.",
       true
     );
-    if (interaction.deferred || interaction.replied) {
+    if (interaction.deferred) {
+      await interaction.editReply(response).catch(() => {});
+    } else if (interaction.replied) {
       await interaction.followUp(response).catch(() => {});
     } else {
       await interaction.reply(response).catch(() => {});
