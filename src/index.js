@@ -127,7 +127,14 @@ console.log("[STARTUP] Starting Discord bot...");
 console.log("[STARTUP] Node version:", process.version);
 console.log("[STARTUP] Token exists:", Boolean(process.env.DISCORD_TOKEN));
 
-client.login(process.env.DISCORD_TOKEN)
+(async () => {
+  try {
+    await registerSlashCommands();
+    await client.login(process.env.DISCORD_TOKEN);
+  } catch (error) {
+    console.error("[STARTUP] Failed to start or register commands:", error);
+  }
+})();
   .then(() => {
     console.log("[STARTUP] Discord login successful.");
   })
