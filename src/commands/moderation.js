@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 const { addWarning } = require("../lib/storage");
-const { replyV2 } = require("../lib/components-v2");
+const { EPHEMERAL, replyV2 } = require("../lib/components-v2");
 
 const commands = [
   {
@@ -15,6 +15,7 @@ const commands = [
       const reason = interaction.options.getString("reason") || "No reason provided";
       if (!member) return replyV2(interaction, "That member is not in this server.");
       if (!member.kickable) return replyV2(interaction, "I cannot kick that member. Check my role position and permissions.");
+      await interaction.deferReply({ flags: EPHEMERAL });
       await member.kick(reason + " | Moderator: " + interaction.user.tag);
       await replyV2(interaction, "## 👢 Member kicked\n**User:** " + user.tag + "\n**Reason:** " + reason);
     }
@@ -30,6 +31,7 @@ const commands = [
       const member = await interaction.guild.members.fetch(user.id).catch(() => null);
       const reason = interaction.options.getString("reason") || "No reason provided";
       if (member && !member.bannable) return replyV2(interaction, "I cannot ban that member. Check my role position and permissions.");
+      await interaction.deferReply({ flags: EPHEMERAL });
       await interaction.guild.members.ban(user.id, { reason: reason + " | Moderator: " + interaction.user.tag });
       await replyV2(interaction, "## 🔨 Member banned\n**User:** " + user.tag + "\n**Reason:** " + reason);
     }
@@ -48,6 +50,7 @@ const commands = [
       const reason = interaction.options.getString("reason") || "No reason provided";
       if (!member) return replyV2(interaction, "That member is not in this server.");
       if (!member.moderatable) return replyV2(interaction, "I cannot timeout that member. Check role hierarchy and permissions.");
+      await interaction.deferReply({ flags: EPHEMERAL });
       await member.timeout(minutes * 60 * 1000, reason + " | Moderator: " + interaction.user.tag);
       await replyV2(interaction, "## ⏱️ Member timed out\n**User:** " + user.tag + "\n**Duration:** " + minutes + " minute(s)\n**Reason:** " + reason);
     }
@@ -61,6 +64,7 @@ const commands = [
     async execute(interaction) {
       const user = interaction.options.getUser("user", true);
       const reason = interaction.options.getString("reason", true);
+      await interaction.deferReply({ flags: EPHEMERAL });
       const warnings = addWarning(interaction.guildId, user.id, {
         reason,
         moderatorId: interaction.user.id,
@@ -79,7 +83,7 @@ const commands = [
       .addIntegerOption(o => o.setName("amount").setDescription("Number of messages to delete").setRequired(true).setMinValue(1).setMaxValue(100)),
     async execute(interaction) {
       const amount = interaction.options.getInteger("amount", true);
-      await interaction.deferReply({ flags: require("../lib/components-v2").EPHEMERAL });
+      await interaction.deferReply({ flags: EPHEMERAL });
       const deleted = await interaction.channel.bulkDelete(amount, true);
       await replyV2(
         interaction,
