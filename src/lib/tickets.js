@@ -165,6 +165,43 @@ function readMeta(channel) {
   catch { return null; }
 }
 
+async function repairTicketCategories(client) {
+  let moved = 0;
+
+  for (const guild of client.guilds.cache.values()) {
+    const category = await guild.channels.fetch(DEFAULT_CATEGORY_ID).catch(() => null);
+    if (!category || category.type !== ChannelType.GuildCategory) continue;
+
+    const channels = await guild.channels.fetch().catch(() => guild.channels.cache);
+    for (const channel of channels.values()) {
+      if (
+        channel.type !== ChannelType.GuildText ||
+        !channel.topic?.startsWith("ticket:v1:") ||
+        channel.parentId === category.id
+      ) {
+        continue;
+      }
+
+      try {
+        await channel.setParent(category.id, { lockPermissions: false });
+        const verified = await guild.channels.fetch(channel.id, { force: true });
+        if (verified?.parentId !== category.id) {
+          throw new Error("Channel parent is still " + (verified?.parentId || "none"));
+        }
+        moved += 1;
+        console.log("[TICKETS] Moved existing ticket " + channel.id + " under category " + category.id);
+      } catch (error) {
+        console.error("[TICKETS] Could not move existing ticket " + channel.id + ":", error.message);
+      }
+    }
+  }
+
+  if (moved > 0) {
+    console.log("[TICKETS] Repaired category placement for " + moved + " existing ticket channel(s).");
+  }
+  return moved;
+}
+
 function isStaff(interaction) {
   const roles = interaction.member?.roles;
   if (roles?.cache) return roles.cache.has(STAFF_ROLE());
@@ -817,4 +854,9 @@ async function handleTicketInteraction(interaction) {
   return false;
 }
 
-module.exports = {buildTicketPanelPayload,handleTicketInteraction,ticketMessage};
+module.exports = {
+  buildTicketPanelPayload,
+  handleTicketInteraction,
+  repairTicketCategories,
+  ticketMessage
+};
