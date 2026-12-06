@@ -602,7 +602,7 @@ async function ticketTools(interaction) {
 async function claimTicket(interaction) {
   const meta = readMeta(interaction.channel);
   if (!meta) {
-    await interaction.reply({content:"This is not a ticket channel.",flags:EPHEMERAL});
+    await replyTicket(interaction,"This is not a ticket channel.");
     return;
   }
   if (!isStaff(interaction)) {
@@ -657,7 +657,7 @@ async function requestCloseModal(interaction) {
 
 async function submitRequestClose(interaction, channelId) {
   if (!isStaff(interaction)) {
-    await interaction.reply({content:"Only members of the Ticket Staff role can request closure.",flags:EPHEMERAL});
+    await replyTicket(interaction,"Only members of the Ticket Staff role can request closure.");
     return;
   }
   const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
@@ -736,4 +736,4 @@ async function handleTicketInteraction(interaction) {
   return false;
 }
 
-module.exports = {buildTicketPanelPayload,handleTicketInteraction};
+module.exports = {buildTicketPanelPayload,handleTicketInteraction,ticketMessage};
