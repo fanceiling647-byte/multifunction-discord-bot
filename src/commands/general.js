@@ -29,7 +29,7 @@ module.exports = [
           "`/serverinfo` — Show server details",
           "`/userinfo` — Show information about a member",
           "`/avatar` — Show a member's avatar",
-          "`/ticketpanel channel` — Post the Online Support ticket panel (Manage Server)"
+          "`/ticketpanel channel` — Post the Online Support ticket panel (Manage Server)",
           "",
           "**Moderation**",
           "`/kick` — Kick a member",
