@@ -45,8 +45,15 @@ Moderation commands require the relevant moderator permissions. The bot itself m
 - `/replybutton` — post a button that sends a configured private response to the person clicking it.
 - `/approveapplication` — approve an applicant and post an approval embed with a Roblox group link and an applicant-only **Accept Me** button.
 - `/denyapplication` — post a denial embed.
+- `/ticketpanel channel` — post the Components V2 Online Support panel (Manage Server required).
 
 Both application commands ask for division, optional sub-division, Discord user, reason, Roblox group ID, and Roblox username. The optional sub-division choices are validated against the selected division. Discord slash-command choices cannot dynamically hide/show another option based on a previous choice, so all sub-division choices are visible; an incompatible selection is rejected.
+
+## Private ticket system
+
+Use `/ticketpanel channel` to post the Online Support panel. Members choose one of eight ticket types; the bot opens the corresponding required/optional modal and creates a private text channel visible only to the ticket owner, the configured Ticket Staff role, and the bot. Staff can claim tickets or send a closure request. The Close button can be used by the ticket owner or staff; closing creates a ZIP containing an HTML transcript and eligible downloaded attachments, then DMs the archive and message/participant/attachment summary to the ticket owner. Attachments that cannot be safely downloaded are listed as skipped and retain their original Discord links in the transcript.
+
+Set `TICKET_STAFF_ROLE_ID` to the Ticket Staff role (defaults to `1579018101968871494`). Optionally set `TICKET_CATEGORY_ID` to the category for new tickets. The bot needs **Manage Channels**, **View Channels**, **Send Messages**, **Read Message History**, **Attach Files**, and **Embed Links** permissions. Ticket transcripts save up to 8 MB of attachments and the ZIP is capped at 9 MB for DM delivery; larger/unavailable attachments are marked as skipped.
 
 ### Roblox group acceptance setup (optional)
 
@@ -69,6 +76,8 @@ See `.env.example`:
 - `DISCORD_TOKEN` — bot token (secret)
 - `CLIENT_ID` — Discord application ID
 - `GUILD_ID` — optional test server ID for faster command updates
+- `TICKET_STAFF_ROLE_ID` — optional Ticket Staff role ID (defaults to `1579018101968871494`)
+- `TICKET_CATEGORY_ID` — optional category ID for ticket channels
 
 If the bot token was ever exposed, reset it in the Discord Developer Portal before using it again.
 
@@ -87,6 +96,7 @@ src/
     moderation.js
   lib/
     storage.js
+    tickets.js
   worker.js                # optional Cloudflare HTTP interactions handler
   index.js                 # persistent discord.js Gateway entry point
   deploy-commands.js       # one-time slash-command registration
