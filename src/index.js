@@ -32,6 +32,29 @@ const client = new Client({
 });
 
 client.commands = new Collection();
+async function registerSlashCommands() {
+  const commands = [];
+
+  for (const file of fs.readdirSync(commandDirectory).filter(name => name.endsWith(".js"))) {
+    const commandList = require(path.join(commandDirectory, file));
+
+    for (const command of commandList) {
+      commands.push(command.data.toJSON());
+    }
+  }
+
+  const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
+
+  console.log(`[COMMANDS] Registering ${commands.length} slash commands...`);
+
+  const route = process.env.GUILD_ID
+    ? Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID)
+    : Routes.applicationCommands(process.env.CLIENT_ID);
+
+  await rest.put(route, { body: commands });
+
+  console.log(`[COMMANDS] Successfully registered ${commands.length} slash commands.`);
+}
 
 const commandDirectory = path.join(__dirname, "commands");
 for (const file of fs.readdirSync(commandDirectory).filter(name => name.endsWith(".js"))) {
