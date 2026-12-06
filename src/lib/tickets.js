@@ -135,6 +135,110 @@ function buildTicketPanelPayload() {
   return { components:[panel], flags:V2 };
 }
 
+
+function containsTicketSelect(components = []) {
+  return components.some(component => {
+    const customId = component.customId || component.custom_id;
+    if (customId === "ticket:select") return true;
+    return containsTicketSelect(component.components || []);
+  });
+}
+
+function isTicketPanelMessage(message, botUserId) {
+  return message.author?.id === botUserId &&
+    message.flags?.has?.(V2) &&
+    containsTicketSelect(message.components || []);
+}
+
+async function findTicketPanelInChannel(channel, botUserId, scanHistory = true) {
+  let before;
+
+  do {
+    const batch = await channel.messages.fetch({
+      limit: 100,
+      ...(before ? { before } : {})
+    }).catch(() => null);
+
+    if (!batch?.size) return null;
+
+    const existing = batch.find(message => isTicketPanelMessage(message, botUserId));
+    if (existing) return existing;
+
+    if (!scanHistory || batch.size < 100) return null;
+    before = batch.reduce((oldest, message) =>
+      !oldest || message.createdTimestamp < oldest.createdTimestamp ? message : oldest
+    ).id;
+  } while (before);
+
+  return null;
+}
+
+async function findExistingTicketPanel(client) {
+  for (const guild of client.guilds.cache.values()) {
+    const channels = await guild.channels.fetch().catch(() => guild.channels.cache);
+
+    for (const channel of channels.values()) {
+      if (channel.type !== ChannelType.GuildText) continue;
+
+      const existing = await findTicketPanelInChannel(channel, client.user.id, false);
+      if (existing) return { channel, message: existing };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Keep exactly one ticket panel in service. An existing panel is edited in
+ * place, so normal process restarts and Altare redeploys do not post duplicates.
+ * TICKET_PANEL_CHANNEL_ID is only needed when no panel has ever been posted.
+ */
+async function ensureTicketPanel(client) {
+  const configuredChannelId = String(process.env.TICKET_PANEL_CHANNEL_ID || "").trim();
+  let channel = null;
+  let existingPanel = null;
+
+  if (configuredChannelId) {
+    channel = await client.channels.fetch(configuredChannelId).catch(() => null);
+
+    if (!channel || channel.type !== ChannelType.GuildText) {
+      console.error("[TICKETS] TICKET_PANEL_CHANNEL_ID does not point to a text channel:", configuredChannelId);
+      return false;
+    }
+
+    existingPanel = await findTicketPanelInChannel(channel, client.user.id, true);
+  } else {
+    const found = await findExistingTicketPanel(client);
+    if (found) {
+      channel = found.channel;
+      existingPanel = found.message;
+    }
+  }
+
+  if (!channel) {
+    console.warn("[TICKETS] No existing ticket panel was found. Set TICKET_PANEL_CHANNEL_ID in Altare to choose where the first panel should be posted.");
+    return false;
+  }
+
+  const permissions = channel.permissionsFor(client.user);
+  if (!permissions?.has(PermissionFlagsBits.ViewChannel) ||
+      !permissions?.has(PermissionFlagsBits.SendMessages) ||
+      !permissions?.has(PermissionFlagsBits.ReadMessageHistory)) {
+    console.error("[TICKETS] I need View Channel, Send Messages, and Read Message History in the ticket panel channel:", channel.id);
+    return false;
+  }
+
+  if (existingPanel) {
+    await existingPanel.edit(buildTicketPanelPayload());
+    console.log("[TICKETS] Updated the existing Online Support panel in #" + channel.name + ".");
+    return true;
+  }
+
+  await channel.send(buildTicketPanelPayload());
+  console.log("[TICKETS] Posted the Online Support panel in #" + channel.name + ".");
+  return true;
+}
+
 function makeModal(type) {
   const modal = new ModalBuilder()
     .setCustomId("ticket:modal:" + type.id)
@@ -544,6 +648,8 @@ async function createTranscript(channel) {
   };
 }
 
+const closingTicketIds = new Set();
+
 async function closeTicket(interaction) {
   const channel = interaction.channel;
   const meta = readMeta(channel);
@@ -552,37 +658,40 @@ async function closeTicket(interaction) {
     await replyTicket(interaction, "This is not a ticket channel.");
     return;
   }
-  if (meta.status === "closed") {
-    await replyTicket(interaction, "This ticket has already been closed.");
+  if (closingTicketIds.has(channel.id)) {
+    await replyTicket(interaction, "This ticket is already being closed.");
     return;
   }
 
-  await interaction.deferUpdate();
-
+  closingTicketIds.add(channel.id);
   try {
-    const transcript = await createTranscript(channel);
-    const participantLines = transcript.participants.map(person =>
-      "<@" + person.id + "> (" + inlineCode(person.id) + ") · " +
-      inlineCode(person.count) + " · " + (person.bot ? "Bot" : "Member")
-    );
+    await interaction.deferUpdate();
 
-    const dmLines = [
-      "### <:nf_paper:1574877092561289360> Ticket transcript",
-      "<:nf_user:1574877125918330910> **Participants**",
-      ...(participantLines.length ? participantLines : ["No participants recorded."]),
-      "",
-      "<:nf_user:1574877125918330910> **Ticket owner** <@" + meta.owner + "> (" + inlineCode(meta.owner) + ")",
-      "<:nf_paper:1574877092561289360> **Channel** <#" + channel.id + "> (" + inlineCode(channel.id) + ")",
-      "<:nf_list:1574877068544446575> **Panel** " + inlineCode(meta.title),
-      "<:nf_text_bubble:1574877117089579120> **Messages** " + inlineCode(transcript.messages.length),
-      "<:nf_archive:1574877008880738395> **Attachments saved** " + inlineCode(transcript.savedCount),
-      "<:nf_ghost:1574877050886693108> **Attachments skipped** " + inlineCode(transcript.skippedCount),
-      "<:nf_archive:1574877008880738395> **Archive size** " + inlineCode(humanBytes(transcript.buffer.length))
-    ];
+    let transcriptDelivered = false;
+    let transcriptError = null;
 
-    let delivered = false;
-    let dmError = null;
+    // Build and DM the transcript before deleting the channel.
     try {
+      const transcript = await createTranscript(channel);
+      const participantLines = transcript.participants.map(person =>
+        "<@" + person.id + "> (" + inlineCode(person.id) + ") · " +
+        inlineCode(person.count) + " · " + (person.bot ? "Bot" : "Member")
+      );
+
+      const dmLines = [
+        "### <:nf_paper:1574877092561289360> Ticket transcript",
+        "<:nf_user:1574877125918330910> **Participants**",
+        ...(participantLines.length ? participantLines : ["No participants recorded."]),
+        "",
+        "<:nf_user:1574877125918330910> **Ticket owner** <@" + meta.owner + "> (" + inlineCode(meta.owner) + ")",
+        "<:nf_paper:1574877092561289360> **Channel** " + inlineCode(channel.name) + " (" + inlineCode(channel.id) + ")",
+        "<:nf_list:1574877068544446575> **Panel** " + inlineCode(meta.title),
+        "<:nf_text_bubble:1574877117089579120> **Messages** " + inlineCode(transcript.messages.length),
+        "<:nf_archive:1574877008880738395> **Attachments saved** " + inlineCode(transcript.savedCount),
+        "<:nf_ghost:1574877050886693108> **Attachments skipped** " + inlineCode(transcript.skippedCount),
+        "<:nf_archive:1574877008880738395> **Archive size** " + inlineCode(humanBytes(transcript.buffer.length))
+      ];
+
       if (transcript.buffer.length > MAX_ARCHIVE_BYTES) {
         throw new Error("The transcript archive exceeds the configured upload safety limit.");
       }
@@ -590,9 +699,7 @@ async function closeTicket(interaction) {
       const owner = await interaction.client.users.fetch(meta.owner);
       const archiveName = "ticket-" + channel.id + "-transcript.zip";
       const transcriptContainer = containerFor(dmLines.join("\n"))
-        .addFileComponents(
-          new FileBuilder().setURL("attachment://" + archiveName)
-        );
+        .addFileComponents(new FileBuilder().setURL("attachment://" + archiveName));
 
       await owner.send({
         components: [transcriptContainer],
@@ -603,91 +710,32 @@ async function closeTicket(interaction) {
         flags: V2,
         allowedMentions: { parse: [] }
       });
-      delivered = true;
+
+      transcriptDelivered = true;
     } catch (error) {
-      dmError = error;
-      console.warn("[TICKETS] Could not DM transcript:", error.message);
+      transcriptError = error;
+      console.warn("[TICKETS] Transcript could not be delivered before channel deletion:", error.message);
     }
 
-    const closed = {
-      ...meta,
-      status: "closed",
-      closedAt: new Date().toISOString(),
-      closedBy: interaction.user.id
-    };
-
-    await channel.setTopic(writeMeta(closed));
-    await channel.permissionOverwrites.edit(meta.owner, {
-      SendMessages: false,
-      AttachFiles: false,
-      AddReactions: false,
-      SendMessagesInThreads: false
-    });
-    await channel.setName(("closed-" + channel.name.replace(/^closed-/, "")).slice(0, 100));
-
-    const closeButton = new ButtonBuilder()
-      .setCustomId("ticket:close")
-      .setLabel("Closed")
-      .setEmoji("✖")
-      .setStyle(ButtonStyle.Danger)
-      .setDisabled(true);
-
-    const toolsButton = new ButtonBuilder()
-      .setCustomId("ticket:tools")
-      .setLabel("Ticket Tools")
-      .setEmoji({ id: "1574877092561289360", name: "nf_paper" })
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(true);
-
-    if (meta.message) {
-      const original = await channel.messages.fetch(meta.message).catch(() => null);
-      if (original) {
-        const originalContainer = original.components?.find(component => component.type === 17);
-        const textParts = (originalContainer?.components || [])
-          .filter(component => component.type === 10 && typeof component.content === "string")
-          .map(component => component.content);
-
-        let body = textParts.join("\n") || ("### " + meta.title);
-        body = body.replace(/\*\*Status\*\*\s+\`open\`/gi, "**Status** \`closed\`");
-        body += "\n\n-# Closed by <@" + interaction.user.id + ">.";
-
-        await original.edit({
-          components: [
-            containerFor(body).addActionRowComponents(
-              new ActionRowBuilder().addComponents(closeButton, toolsButton)
-            )
-          ]
-        });
-      }
+    // Deletion is the actual close action, even when transcript delivery fails.
+    try {
+      await channel.delete("Ticket closed by " + interaction.user.tag + " (" + interaction.user.id + ")");
+      const resultText = transcriptDelivered
+        ? "Ticket closed. The transcript was sent to the ticket owner's DMs, and this channel has been deleted."
+        : "Ticket closed and this channel has been deleted. The transcript could not be sent: " +
+          (transcriptError?.message || "Unknown error") + ".";
+      await interaction.followUp(ticketMessage(resultText, true)).catch(error =>
+        console.warn("[TICKETS] Could not send the close confirmation:", error.message)
+      );
+    } catch (deleteError) {
+      console.error("[TICKETS] Could not delete ticket channel:", deleteError);
+      const resultText = "The transcript " + (transcriptDelivered ? "was sent" : "could not be sent") +
+        ", but I could not delete this channel: " + deleteError.message +
+        ". Check that the bot has Manage Channels permission.";
+      await interaction.followUp(ticketMessage(resultText, true)).catch(() => {});
     }
-
-    if (interaction.message && interaction.message.id !== meta.message) {
-      const sourceContainer = interaction.message.components?.find(component => component.type === 17);
-      const sourceText = (sourceContainer?.components || [])
-        .filter(component => component.type === 10 && typeof component.content === "string")
-        .map(component => component.content)
-        .join("\n");
-
-      await interaction.message.edit({
-        components: [
-          containerFor((sourceText || "Request to close") + "\n\n-# Ticket closed.")
-        ]
-      }).catch(error => console.warn("[TICKETS] Could not update closure request:", error.message));
-    }
-
-    if (!delivered) {
-      await interaction.followUp(ticketMessage(
-        "The ticket was closed, but I could not deliver the transcript by DM: " +
-        (dmError?.message || "Unknown error") + ". The channel is now locked.",
-        true
-      )).catch(() => {});
-    }
-  } catch (error) {
-    console.error("[TICKETS] Close action failed:", error);
-    await interaction.followUp(ticketMessage(
-      "The ticket could not be fully closed: " + error.message,
-      true
-    )).catch(() => {});
+  } finally {
+    closingTicketIds.delete(channel.id);
   }
 }
 
@@ -856,6 +904,7 @@ async function handleTicketInteraction(interaction) {
 
 module.exports = {
   buildTicketPanelPayload,
+  ensureTicketPanel,
   handleTicketInteraction,
   repairTicketCategories,
   ticketMessage
