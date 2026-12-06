@@ -180,6 +180,11 @@ function emoji(guild, name, fallback) {
   return match ? match.toString() : fallback;
 }
 
+function inlineCode(value) {
+  const mark = String.fromCharCode(96);
+  return mark + String(value).replace(/`/g, "") + mark;
+}
+
 function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelId) {
   const identity = type.fields.find(field => field.id === "reported_identity" || field.id === "your_identity");
   const lines = [
@@ -201,12 +206,12 @@ function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelI
   }
 
   lines.push("");
-  lines.push(emoji(interaction.guild, "nf_bell", "🔔") + " **Support team** <@&" + STAFF_ROLE() + "> (" + STAFF_ROLE() + ")");
-  lines.push(emoji(interaction.guild, "nf_user", "👤") + " **Opened by** <@" + interaction.user.id + "> (" + interaction.user.id + ")");
-  lines.push(emoji(interaction.guild, "nf_text_bubble", "💬") + " **Channel** <#" + ticketChannelId + "> (" + ticketChannelId + ")");
-  lines.push(emoji(interaction.guild, "nf_list", "📋") + " **Type** " + type.title);
-  lines.push(emoji(interaction.guild, "nf_filter", "⚑") + " **Priority** " + type.priority);
-  lines.push(emoji(interaction.guild, "nf_clock", "🕒") + " **Status** open");
+  lines.push(emoji(interaction.guild, "nf_bell", "🔔") + " **Support team** <@&" + STAFF_ROLE() + "> (" + inlineCode(STAFF_ROLE()) + ")");
+  lines.push(emoji(interaction.guild, "nf_user", "👤") + " **Opened by** <@" + interaction.user.id + "> (" + inlineCode(interaction.user.id) + ")");
+  lines.push(emoji(interaction.guild, "nf_text_bubble", "💬") + " **Channel** <#" + ticketChannelId + "> (" + inlineCode(ticketChannelId) + ")");
+  lines.push(emoji(interaction.guild, "nf_list", "📋") + " **Type** " + inlineCode(type.title));
+  lines.push(emoji(interaction.guild, "nf_filter", "⚑") + " **Priority** " + inlineCode(type.priority));
+  lines.push(emoji(interaction.guild, "nf_clock", "🕒") + " **Status** " + inlineCode("open"));
   return lines.join("\n");
 }
 
@@ -472,7 +477,7 @@ async function closeTicket(interaction) {
   await interaction.deferReply({flags:EPHEMERAL});
   const transcript = await createTranscript(channel);
   const participantLines = transcript.participants.map(person =>
-    "<@" + person.id + "> (" + person.id + ") · " + person.count + " · " +
+    "<@" + person.id + "> (" + inlineCode(person.id) + ") · " + inlineCode(person.count) + " · " +
     (person.bot ? "Bot" : "Member")
   );
 
@@ -481,13 +486,13 @@ async function closeTicket(interaction) {
     "<:nf_user:1574877125918330910> **Participants**",
     ...(participantLines.length ? participantLines : ["No participants recorded."]),
     "",
-    "<:nf_user:1574877125918330910> **Ticket owner** <@" + meta.owner + "> (" + meta.owner + ")",
-    "<:nf_paper:1574877092561289360> **Channel** <#" + channel.id + "> (" + channel.id + ")",
-    "<:nf_list:1574877068544446575> **Panel** " + meta.title,
-    "<:nf_text_bubble:1574877117089579120> **Messages** " + transcript.messages.length,
-    "<:nf_archive:1574877008880738395> **Attachments saved** " + transcript.savedCount,
-    "<:nf_ghost:1574877050886693108> **Attachments skipped** " + transcript.skippedCount,
-    "<:nf_archive:1574877008880738395> **Archive size** " + humanBytes(transcript.buffer.length)
+    "<:nf_user:1574877125918330910> **Ticket owner** <@" + meta.owner + "> (" + inlineCode(meta.owner) + ")",
+    "<:nf_paper:1574877092561289360> **Channel** <#" + channel.id + "> (" + inlineCode(channel.id) + ")",
+    "<:nf_list:1574877068544446575> **Panel** " + inlineCode(meta.title),
+    "<:nf_text_bubble:1574877117089579120> **Messages** " + inlineCode(transcript.messages.length),
+    "<:nf_archive:1574877008880738395> **Attachments saved** " + inlineCode(transcript.savedCount),
+    "<:nf_ghost:1574877050886693108> **Attachments skipped** " + inlineCode(transcript.skippedCount),
+    "<:nf_archive:1574877008880738395> **Archive size** " + inlineCode(humanBytes(transcript.buffer.length))
   ];
 
   let delivered = false;
