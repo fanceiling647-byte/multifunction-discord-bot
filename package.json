@@ -17,7 +17,7 @@
   "dependencies": {
     "discord.js": "^14.28.1",
     "dotenv": "^16.6.1",
-    "archiver": "^7.0.1"
+    "archiver": "^8.0.0"
   },
   "devDependencies": {
     "wrangler": "^4.163.0"
