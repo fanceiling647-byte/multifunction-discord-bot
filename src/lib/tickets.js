@@ -398,8 +398,18 @@ async function createTranscript(channel) {
 
     const embedHtml = message.embeds.map(embed => {
       const sections = [];
+      if (embed.author?.name) sections.push("<strong>" + escapeHtml(embed.author.name) + "</strong>");
       if (embed.title) sections.push("<strong>" + escapeHtml(embed.title) + "</strong>");
       if (embed.description) sections.push("<div>" + escapeHtml(embed.description).replace(/\r?\n/g,"<br>") + "</div>");
+      if (embed.fields?.length) {
+        sections.push(embed.fields.map(field =>
+          "<div><strong>" + escapeHtml(field.name) + "</strong><br>" +
+          escapeHtml(field.value).replace(/\r?\n/g,"<br>") + "</div>"
+        ).join(""));
+      }
+      if (embed.image?.url) sections.push('<img src="' + escapeHtml(embed.image.url) + '" alt="Embed image" style="max-width:600px;max-height:450px">');
+      if (embed.thumbnail?.url) sections.push('<img src="' + escapeHtml(embed.thumbnail.url) + '" alt="Embed thumbnail" style="max-width:200px;max-height:200px">');
+      if (embed.footer?.text) sections.push("<small>" + escapeHtml(embed.footer.text) + "</small>");
       return sections.length ? '<div class="embed">' + sections.join("") + "</div>" : "";
     }).join("");
 
