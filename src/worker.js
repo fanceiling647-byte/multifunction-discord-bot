@@ -97,7 +97,9 @@ async function discord(env, path, options = {}) {
 }
 
 async function editOriginal(env, interaction, text) {
-  const payload = componentsV2(text, EPHEMERAL);
+  // The deferred interaction is already ephemeral. Only the Components V2
+  // flag is mutable when editing its original response.
+  const payload = componentsV2(text);
   const response = await fetch(
     `${DISCORD_API}/webhooks/${env.DISCORD_APPLICATION_ID}/${interaction.token}/messages/@original`,
     {
