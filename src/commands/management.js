@@ -25,30 +25,7 @@ function makeCardText(title, description, extras = []) {
     ...extras
   ].filter(Boolean).join("\n\n");
 }
-function makeEmbedText(i, title, description) {
-  const extras = [];
-  if (txt(i, "author")) {
-    extras.push("**" + txt(i, "author") + "**" +
-      (txt(i, "author_url") ? " — " + txt(i, "author_url") : ""));
-  } else if (txt(i, "author_url")) {
-    throw new Error("Provide an author name when using author_url.");
-  }
-  for (let n = 1; n <= 3; n++) {
-    const suffix = n === 1 ? "" : String(n);
-    const name = txt(i, "field" + suffix + "_name");
-    const value = txt(i, "field" + suffix + "_value");
-    if (name || value) {
-      if (!name || !value) throw new Error("Provide both name and value for embed field " + n + ".");
-      extras.push("**" + name + "**\n" + value);
-    }
-  }
-  if (txt(i, "image_url")) extras.push("[Image](" + txt(i, "image_url") + ")");
-  if (txt(i, "thumbnail_url")) extras.push("[Thumbnail](" + txt(i, "thumbnail_url") + ")");
-  if (txt(i, "footer")) extras.push("-# " + txt(i, "footer") +
-    (txt(i, "footer_icon") ? " · " + txt(i, "footer_icon") : ""));
-  if (i.options.getBoolean("timestamp")) extras.push("-# " + new Date().toISOString());
-  return makeCardText(title, description, extras);
-}
+
 function getDestination(i) {
   const channel = i.options.getChannel("channel", true);
   if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) throw new Error("Choose a text or announcement channel.");
@@ -86,53 +63,33 @@ function applicationText(d, approved, robloxId, actor) {
 
 const commands = [
   {
-    data: new SlashCommandBuilder().setName("embed").setDescription("Create and send a custom embed with link buttons.")
+    data: new SlashCommandBuilder()
+      .setName("embed")
+      .setDescription("Send a Components V2 message using one content field.")
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-      .addChannelOption(o => o.setName("channel").setDescription("Where to send the embed").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
-      .addStringOption(o => o.setName("title").setDescription("Embed title").setMaxLength(256))
-      .addStringOption(o => o.setName("description").setDescription("Embed description").setMaxLength(4000))
-      .addStringOption(o => o.setName("color").setDescription("HEX color, e.g. 5865F2"))
-      .addStringOption(o => o.setName("footer").setDescription("Footer text").setMaxLength(2048))
-      .addStringOption(o => o.setName("footer_icon").setDescription("Footer icon URL"))
-      .addStringOption(o => o.setName("author").setDescription("Author name").setMaxLength(256))
-      .addStringOption(o => o.setName("author_url").setDescription("Author hyperlink URL"))
-      .addStringOption(o => o.setName("image_url").setDescription("Large image URL"))
-      .addStringOption(o => o.setName("thumbnail_url").setDescription("Thumbnail image URL"))
-      .addBooleanOption(o => o.setName("timestamp").setDescription("Add the current timestamp"))
-      .addStringOption(o => o.setName("field_name").setDescription("Field 1 name").setMaxLength(256))
-      .addStringOption(o => o.setName("field_value").setDescription("Field 1 value").setMaxLength(1024))
-      .addBooleanOption(o => o.setName("field_inline").setDescription("Display field 1 inline"))
-      .addStringOption(o => o.setName("field2_name").setDescription("Field 2 name").setMaxLength(256))
-      .addStringOption(o => o.setName("field2_value").setDescription("Field 2 value").setMaxLength(1024))
-      .addBooleanOption(o => o.setName("field2_inline").setDescription("Display field 2 inline"))
-      .addStringOption(o => o.setName("field3_name").setDescription("Field 3 name").setMaxLength(256))
-      .addStringOption(o => o.setName("field3_value").setDescription("Field 3 value").setMaxLength(1024))
-      .addBooleanOption(o => o.setName("field3_inline").setDescription("Display field 3 inline"))
-      .addStringOption(o => o.setName("button1_label").setDescription("First link button label").setMaxLength(80))
-      .addStringOption(o => o.setName("button1_url").setDescription("First link button URL"))
-      .addStringOption(o => o.setName("button2_label").setDescription("Second link button label").setMaxLength(80))
-      .addStringOption(o => o.setName("button2_url").setDescription("Second link button URL")),
+      .addChannelOption(o =>
+        o.setName("channel")
+          .setDescription("Where to send the message")
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+          .setRequired(true)
+      )
+      .addStringOption(o =>
+        o.setName("content")
+          .setDescription("Everything to display in the message")
+          .setRequired(true)
+          .setMaxLength(4000)
+      ),
     async execute(i) {
       const channel = getDestination(i);
-      const color = String(txt(i, "color") || "5865F2").replace(/^#/, "");
-      if (!/^[0-9a-fA-F]{6}$/.test(color)) throw new Error("Color must be a six-digit HEX value, e.g. 5865F2.");
-      const text = makeEmbedText(i, txt(i, "title"), txt(i, "description"));
-      const buttons = [];
-      for (let n = 1; n <= 2; n++) {
-        const label = txt(i, "button" + n + "_label"), url = txt(i, "button" + n + "_url");
-        if (label || url) {
-          if (!label || !url || !/^https?:\/\/\S+$/i.test(url)) throw new Error("Each link button needs a label and valid http(s) URL.");
-          buttons.push(new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(url));
-        }
-      }
-      const rows = buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [];
+      const content = txt(i, "content");
+
       await i.deferReply({ flags: EPHEMERAL });
       await channel.send({
-        components: [createContainer(text || " ", rows)],
+        components: [createContainer(content)],
         flags: COMPONENTS_V2,
         allowedMentions: { parse: [] }
       });
-      await editReplyV2(i, "Embed-style Components V2 message sent to " + channel + ".");
+      await editReplyV2(i, "Message sent to " + channel + ".");
     }
   },
   {
