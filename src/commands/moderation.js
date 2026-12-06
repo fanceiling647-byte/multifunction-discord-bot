@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 const { addWarning } = require("../lib/storage");
+const { replyV2 } = require("../lib/components-v2");
 
 const commands = [
   {
@@ -12,10 +13,10 @@ const commands = [
       const user = interaction.options.getUser("user", true);
       const member = await interaction.guild.members.fetch(user.id).catch(() => null);
       const reason = interaction.options.getString("reason") || "No reason provided";
-      if (!member) return interaction.reply({ content: "That member is not in this server.", ephemeral: true });
-      if (!member.kickable) return interaction.reply({ content: "I cannot kick that member. Check my role position and permissions.", ephemeral: true });
-      await member.kick(`${reason} | Moderator: ${interaction.user.tag}`);
-      await interaction.reply({ content: `👢 Kicked **${user.tag}**. Reason: ${reason}`, ephemeral: true });
+      if (!member) return replyV2(interaction, "That member is not in this server.");
+      if (!member.kickable) return replyV2(interaction, "I cannot kick that member. Check my role position and permissions.");
+      await member.kick(reason + " | Moderator: " + interaction.user.tag);
+      await replyV2(interaction, "## 👢 Member kicked\n**User:** " + user.tag + "\n**Reason:** " + reason);
     }
   },
   {
@@ -28,9 +29,9 @@ const commands = [
       const user = interaction.options.getUser("user", true);
       const member = await interaction.guild.members.fetch(user.id).catch(() => null);
       const reason = interaction.options.getString("reason") || "No reason provided";
-      if (member && !member.bannable) return interaction.reply({ content: "I cannot ban that member. Check my role position and permissions.", ephemeral: true });
-      await interaction.guild.members.ban(user.id, { reason: `${reason} | Moderator: ${interaction.user.tag}` });
-      await interaction.reply({ content: `🔨 Banned **${user.tag}**. Reason: ${reason}`, ephemeral: true });
+      if (member && !member.bannable) return replyV2(interaction, "I cannot ban that member. Check my role position and permissions.");
+      await interaction.guild.members.ban(user.id, { reason: reason + " | Moderator: " + interaction.user.tag });
+      await replyV2(interaction, "## 🔨 Member banned\n**User:** " + user.tag + "\n**Reason:** " + reason);
     }
   },
   {
@@ -45,10 +46,10 @@ const commands = [
       const member = await interaction.guild.members.fetch(user.id).catch(() => null);
       const minutes = interaction.options.getInteger("minutes", true);
       const reason = interaction.options.getString("reason") || "No reason provided";
-      if (!member) return interaction.reply({ content: "That member is not in this server.", ephemeral: true });
-      if (!member.moderatable) return interaction.reply({ content: "I cannot timeout that member. Check role hierarchy and permissions.", ephemeral: true });
-      await member.timeout(minutes * 60 * 1000, `${reason} | Moderator: ${interaction.user.tag}`);
-      await interaction.reply({ content: `⏱️ Timed out **${user.tag}** for ${minutes} minute(s). Reason: ${reason}`, ephemeral: true });
+      if (!member) return replyV2(interaction, "That member is not in this server.");
+      if (!member.moderatable) return replyV2(interaction, "I cannot timeout that member. Check role hierarchy and permissions.");
+      await member.timeout(minutes * 60 * 1000, reason + " | Moderator: " + interaction.user.tag);
+      await replyV2(interaction, "## ⏱️ Member timed out\n**User:** " + user.tag + "\n**Duration:** " + minutes + " minute(s)\n**Reason:** " + reason);
     }
   },
   {
@@ -65,7 +66,10 @@ const commands = [
         moderatorId: interaction.user.id,
         createdAt: new Date().toISOString()
       });
-      await interaction.reply({ content: `⚠️ Warned **${user.tag}**. They now have ${warnings.length} recorded warning(s). Reason: ${reason}`, ephemeral: true });
+      await replyV2(
+        interaction,
+        "## ⚠️ Warning recorded\n**User:** " + user.tag + "\n**Total warnings:** " + warnings.length + "\n**Reason:** " + reason
+      );
     }
   },
   {
@@ -75,8 +79,12 @@ const commands = [
       .addIntegerOption(o => o.setName("amount").setDescription("Number of messages to delete").setRequired(true).setMinValue(1).setMaxValue(100)),
     async execute(interaction) {
       const amount = interaction.options.getInteger("amount", true);
+      await interaction.deferReply({ flags: require("../lib/components-v2").COMPONENTS_V2 | require("../lib/components-v2").EPHEMERAL });
       const deleted = await interaction.channel.bulkDelete(amount, true);
-      await interaction.reply({ content: `🧹 Deleted ${deleted.size} message(s). Messages older than 14 days cannot be bulk-deleted.`, ephemeral: true });
+      await replyV2(
+        interaction,
+        "## 🧹 Messages deleted\nDeleted **" + deleted.size + "** message(s). Messages older than 14 days cannot be bulk-deleted."
+      );
     }
   }
 ];
