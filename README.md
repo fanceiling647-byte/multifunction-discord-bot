@@ -53,7 +53,7 @@ Both application commands ask for division, optional sub-division, Discord user,
 
 Use `/ticketpanel channel` to post the Online Support panel. Members choose one of eight ticket types; the bot opens the corresponding required/optional modal and creates a private text channel visible only to the ticket owner, the configured Ticket Staff role, and the bot. Staff can claim tickets or send a closure request. The Close button can be used by the ticket owner or staff; closing creates a ZIP containing an HTML transcript and eligible downloaded attachments, then DMs the archive and message/participant/attachment summary to the ticket owner. Attachments that cannot be safely downloaded are listed as skipped and retain their original Discord links in the transcript.
 
-Set `TICKET_STAFF_ROLE_ID` to the Ticket Staff role (defaults to `1579018101968871494`). New ticket channels are created under category `1578604032086245576` by default. Set `TICKET_CATEGORY_ID` to override it. The bot needs **Manage Channels**, **View Channels**, **Send Messages**, **Read Message History**, **Attach Files**, and **Embed Links** permissions. Ticket transcripts save up to 8 MB of attachments and the ZIP is capped at 9 MB for DM delivery; larger/unavailable attachments are marked as skipped.
+Set `TICKET_STAFF_ROLE_ID` to the Ticket Staff role (defaults to `1579018101968871494`). New ticket channels are created under category `1578604032086245576`. The bot needs **Manage Channels**, **View Channels**, **Send Messages**, **Read Message History**, **Attach Files**, and **Embed Links** permissions. Ticket transcripts save up to 8 MB of attachments and the ZIP is capped at 9 MB for DM delivery; larger/unavailable attachments are marked as skipped.
 
 ### Roblox group acceptance setup (optional)
 
@@ -77,7 +77,6 @@ See `.env.example`:
 - `CLIENT_ID` — Discord application ID
 - `GUILD_ID` — optional test server ID for faster command updates
 - `TICKET_STAFF_ROLE_ID` — optional Ticket Staff role ID (defaults to `1579018101968871494`)
-- `TICKET_CATEGORY_ID` — ticket category ID (defaults to `1578604032086245576`)
 
 If the bot token was ever exposed, reset it in the Discord Developer Portal before using it again.
 
