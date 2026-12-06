@@ -195,7 +195,7 @@ for (const commandName of ["approveapplication", "denyapplication"]) {
       const d = getApplication(i);
       const channel = getDestination(i);
       if (!/^\d{1,20}$/.test(d.groupId)) throw new Error("Group ID must contain only digits.");
-      await i.deferReply({ flags: COMPONENTS_V2 | EPHEMERAL });
+      await i.deferReply({ flags: EPHEMERAL });
       const robloxUser = await resolveRobloxUser(d.robloxUsername);
       const approved = commandName === "approveapplication";
       const rows = [];
