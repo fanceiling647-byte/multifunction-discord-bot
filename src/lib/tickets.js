@@ -82,8 +82,9 @@ function containerFor(text) {
 
 function ticketComponents(text) {
   return {
-    components:[containerFor(text)],
-    allowedMentions:{parse:[]}
+    components: [containerFor(text)],
+    flags: V2,
+    allowedMentions: { parse: [] }
   };
 }
 
@@ -99,6 +100,7 @@ async function replyTicket(interaction, text, ephemeral = true) {
   if (interaction.deferred) {
     return interaction.editReply({
       components: payload.components,
+      flags: V2,
       allowedMentions: payload.allowedMentions
     });
   }
@@ -243,7 +245,7 @@ function ticketDetails(type, interaction, answers, robloxProfile, ticketChannelI
 }
 
 async function createTicket(interaction, type) {
-  await interaction.deferReply({flags:EPHEMERAL | V2});
+  await interaction.deferReply({ flags: EPHEMERAL });
   const guild = interaction.guild;
   if (!guild) throw new Error("Tickets can only be opened in a server.");
 
@@ -738,7 +740,7 @@ async function submitRequestClose(interaction, channelId) {
     return;
   }
 
-  await interaction.deferReply({ flags: EPHEMERAL | V2 });
+  await interaction.deferReply({ flags: EPHEMERAL });
   const message = interaction.fields.getTextInputValue("button").trim();
   const close = new ButtonBuilder().setCustomId("ticket:close").setLabel("Close")
     .setEmoji("✖").setStyle(ButtonStyle.Danger);
