@@ -77,6 +77,7 @@ async function replyV2(interaction, text, options = {}) {
   if (interaction.deferred) {
     return interaction.editReply({
       components: payload.components,
+      flags: COMPONENTS_V2,
       allowedMentions: payload.allowedMentions,
       ...(payload.files ? { files: payload.files } : {})
     });
@@ -90,6 +91,7 @@ async function editReplyV2(interaction, text, options = {}) {
   const payload = createPayload(text, options);
   return interaction.editReply({
     components: payload.components,
+    flags: COMPONENTS_V2,
     allowedMentions: payload.allowedMentions,
     ...(payload.files ? { files: payload.files } : {})
   });
