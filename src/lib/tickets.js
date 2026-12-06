@@ -1,6 +1,6 @@
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder,
-  MessageFlags, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder,
+  FileBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder,
   TextDisplayBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
 
@@ -551,11 +551,17 @@ async function closeTicket(interaction) {
       }
 
       const owner = await interaction.client.users.fetch(meta.owner);
+      const archiveName = "ticket-" + channel.id + "-transcript.zip";
+      const transcriptContainer = containerFor(dmLines.join("\n"))
+        .addFileComponents(
+          new FileBuilder().setURL("attachment://" + archiveName)
+        );
+
       await owner.send({
-        components: [containerFor(dmLines.join("\n"))],
+        components: [transcriptContainer],
         files: [{
           attachment: transcript.buffer,
-          name: "ticket-" + channel.id + "-transcript.zip"
+          name: archiveName
         }],
         flags: V2,
         allowedMentions: { parse: [] }
